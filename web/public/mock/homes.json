@@ -1,0 +1,32 @@
+[
+  {
+    "home_id": "home_demo_real",
+    "display_name": "Our room, Kolkata (mock until real log arrives)",
+    "is_demo": true,
+    "data_label": "simulated"
+  },
+  {
+    "home_id": "home_demo_delhi",
+    "display_name": "Dadi's home, Delhi (room models from our room, Delhi forecast)",
+    "is_demo": true,
+    "data_label": "simulated"
+  },
+  {
+    "home_id": "home_demo_sensor",
+    "display_name": "Test home: sensor next to heater (simulated)",
+    "is_demo": true,
+    "data_label": "simulated"
+  },
+  {
+    "home_id": "home_demo_angithi",
+    "display_name": "Test home: charcoal heater indoors (simulated)",
+    "is_demo": true,
+    "data_label": "simulated"
+  },
+  {
+    "home_id": "home_demo_vent",
+    "display_name": "Test home: gas heater, venting unknown (simulated)",
+    "is_demo": true,
+    "data_label": "simulated"
+  }
+]
