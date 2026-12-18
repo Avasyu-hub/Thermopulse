@@ -1,0 +1,31 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+**/secrets.h
+samconfig.toml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# AWS SAM
+.aws-sam/
+
+# Node / web
+node_modules/
+web/dist/
+web/.env.local
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Large or private raw logs (commit the cleaned CSV in data/real/ instead)
+data/raw/

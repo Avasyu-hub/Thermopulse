@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "thermopulse/decision.schema.json",
+  "title": "THERMOPULSE Decision (docs/CONTRACT.md §5)",
+  "type": "object",
+  "required": ["engine_version", "home_id", "run_ts", "data_label", "safety", "rooms", "alert", "trace"],
+  "properties": {
+    "engine_version": {"type": "string"},
+    "home_id": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+    "run_ts": {"type": "string"},
+    "data_label": {"enum": ["real", "simulated", "mixed"]},
+    "safety": {
+      "type": "object",
+      "required": ["status", "rules_fired", "warnings", "recommend_co_alarm"],
+      "properties": {
+        "status": {"enum": ["ok", "refused", "blocked"]},
+        "rules_fired": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "recommend_co_alarm": {"type": "boolean"}
+      }
+    },
+    "rooms": {"type": "array", "items": {"$ref": "#/$defs/room"}},
+    "alert": {
+      "type": "object",
+      "required": ["send", "room_id", "level", "facts"],
+      "properties": {
+        "send": {"type": "boolean"},
+        "room_id": {"type": ["string", "null"]},
+        "level": {"enum": ["none", "warning", "safety"]},
+        "facts": {"type": "object"}
+      }
+    },
+    "trace": {
+      "type": "object",
+      "required": ["readings_used", "forecast_source", "rules_fired", "fixes_considered", "fixes_rejected", "thresholds", "limitations"],
+      "properties": {
+        "readings_used": {"type": "object", "additionalProperties": {"type": "integer"}},
+        "forecast_source": {"type": "string"},
+        "forecast_fetched_at": {"type": "string"},
+        "rules_fired": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
+        "fixes_considered": {"type": "array", "items": {"type": "string"}},
+        "fixes_rejected": {"type": "array", "items": {"type": "object", "required": ["fix_id", "reason"]}},
+        "thresholds": {"type": "object"},
+        "limitations": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": ["rule", "room_id"],
+      "properties": {"rule": {"pattern": "^S[1-8]$"}, "room_id": {"type": ["string", "null"]}}
+    },
+    "numarr": {"type": "array", "items": {"type": ["number", "null"]}},
+    "room": {
+      "type": "object",
+      "required": ["room_id", "name", "sleeper", "state", "state_message", "model", "validation", "tonight", "fixes", "evidence_request"],
+      "properties": {
+        "room_id": {"type": "string"},
+        "name": {"type": "string"},
+        "sleeper": {"enum": ["elderly", "baby", "adult", "none"]},
+        "state": {"enum": ["planning_permitted", "insufficient_readings", "inconsistent_readings", "model_unavailable", "planning_refused"]},
+        "state_message": {"type": "string"},
+        "model": {
+          "type": ["object", "null"],
+          "required": ["k_per_h", "k_range", "g_c_per_h", "has_heater_term", "n_train", "n_test", "rmse_test_c", "fit_start", "fit_end"]
+        },
+        "validation": {
+          "type": ["object", "null"],
+          "required": ["ts", "measured_c", "predicted_c"],
+          "properties": {"ts": {"type": "array"}, "measured_c": {"$ref": "#/$defs/numarr"}, "predicted_c": {"$ref": "#/$defs/numarr"}}
+        },
+        "tonight": {
+          "type": ["object", "null"],
+          "required": ["ts", "predicted_c", "lower_c", "upper_c", "min_c", "min_range_c", "min_ts", "below_alert_from", "below_18_from", "hours_below_18"]
+        },
+        "fixes": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "required": ["fix_id", "label", "cost_inr", "min_c", "gain_c", "gain_per_100inr", "evidence", "assumption"],
+            "properties": {"evidence": {"enum": ["measured", "assumed"]}, "cost_inr": {"type": "integer"}}
+          }
+        },
+        "evidence_request": {
+          "type": ["object", "null"],
+          "required": ["what", "why"]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"state": {"const": "planning_permitted"}}},
+          "then": {"properties": {"model": {"type": "object"}, "validation": {"type": "object"}, "tonight": {"type": "object"}, "fixes": {"type": "array"}}},
+          "else": {"properties": {"tonight": {"type": "null"}, "fixes": {"type": "null"}}}
+        }
+      ]
+    }
+  }
+}
