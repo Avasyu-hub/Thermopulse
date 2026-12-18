@@ -4,6 +4,9 @@ import { hhmm } from "./format";
 import type { DataLabel, Home, HomeSummary, RunResponse } from "./types";
 import RoomCard from "./components/RoomCard";
 import WhyDrawer from "./components/WhyDrawer";
+import RunNow from "./components/RunNow";
+import About from "./components/About";
+import SetupForm from "./components/SetupForm";
 
 const LABELS: Record<DataLabel, string> = {
   real: "Real data",
@@ -23,8 +26,10 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [whyRoom, setWhyRoom] = useState<string | null>(null);
+  const [showSetup, setShowSetup] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
-  // 1. Load the list of homes once.
+  // 1. Load the list of homes (again after a new home is added).
   useEffect(() => {
     listHomes()
       .then((list) => {
@@ -38,7 +43,7 @@ export default function App() {
         setError(e.message);
         setLoading(false);
       });
-  }, []);
+  }, [refresh]);
 
   // 2. Load the selected home's config + latest Decision.
   useEffect(() => {
@@ -105,6 +110,8 @@ export default function App() {
             {LABELS[decision.data_label] ?? decision.data_label}
           </span>
         )}
+        {homeId && <RunNow key={homeId} homeId={homeId} onResult={setDecision} />}
+        <button className="btn btn-ghost" onClick={() => setShowSetup(true)}>Add a home</button>
       </section>
 
       {error && <div className="error">Could not load: {error}</div>}
@@ -134,10 +141,24 @@ export default function App() {
             Last run {hhmm(decision.run_ts)} · engine {decision.engine_version}
           </footer>
 
+          <About trace={decision.trace} />
+
           {whyRoom && (
             <WhyDrawer decision={decision} roomId={whyRoom} onClose={() => setWhyRoom(null)} />
           )}
         </>
+      )}
+      {showSetup && (
+        <SetupForm
+          onClose={() => setShowSetup(false)}
+          onCreated={(id) => {
+            setShowSetup(false);
+            const url = new URL(window.location.href);
+            url.searchParams.set("home", id);
+            window.history.replaceState(null, "", url);
+            setRefresh((n) => n + 1);
+          }}
+        />
       )}
     </div>
   );

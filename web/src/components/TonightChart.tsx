@@ -43,13 +43,13 @@ export default function TonightChart({ tonight, alertLevel }: Props) {
             y={alertLevel}
             stroke="#c62828"
             strokeDasharray="6 4"
-            label={{ value: "Your alert level", position: "insideTopRight", fontSize: 10, fill: "#c62828" }}
+            label={{ value: "Your alert level", position: "insideTopLeft", fontSize: 10, fill: "#c62828" }}
           />
           <ReferenceLine
             y={18}
             stroke="#8a919e"
             strokeDasharray="2 3"
-            label={{ value: "18 °C (WHO cold-home guideline)", position: "insideTopLeft", fontSize: 10, fill: "#5d6675" }}
+            label={{ value: "18 °C (WHO cold-home guideline)", position: "insideTopRight", fontSize: 10, fill: "#5d6675" }}
           />
           <ReferenceDot
             x={hhmm(tonight.min_ts)}
@@ -57,7 +57,7 @@ export default function TonightChart({ tonight, alertLevel }: Props) {
             r={5}
             fill="#1d2330"
             stroke="#fff"
-            label={{ value: `min ${fmtC(tonight.min_c)} °C`, position: "insideBottomRight", fontSize: 11, offset: 10 }}
+            label={{ value: `min ${fmtC(tonight.min_c)} °C`, position: "top", fontSize: 11, fontWeight: 600, offset: 10 }}
           />
         </ComposedChart>
       </ResponsiveContainer>
