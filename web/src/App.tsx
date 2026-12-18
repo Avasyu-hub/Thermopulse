@@ -1,122 +1,144 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from "react";
+import { getHome, getLatest, isMockMode, listHomes } from "./api";
+import { hhmm } from "./format";
+import type { DataLabel, Home, HomeSummary, RunResponse } from "./types";
+import RoomCard from "./components/RoomCard";
+import WhyDrawer from "./components/WhyDrawer";
 
-function App() {
-  const [count, setCount] = useState(0)
+const LABELS: Record<DataLabel, string> = {
+  real: "Real data",
+  simulated: "Simulated data",
+  mixed: "Mixed data",
+};
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function homeFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get("home");
 }
 
-export default App
+export default function App() {
+  const [homes, setHomes] = useState<HomeSummary[]>([]);
+  const [homeId, setHomeId] = useState<string | null>(null);
+  const [home, setHome] = useState<Home | null>(null);
+  const [decision, setDecision] = useState<RunResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [whyRoom, setWhyRoom] = useState<string | null>(null);
+
+  // 1. Load the list of homes once.
+  useEffect(() => {
+    listHomes()
+      .then((list) => {
+        setHomes(list);
+        const fromUrl = homeFromUrl();
+        const pick = list.find((h) => h.home_id === fromUrl) ?? list[0];
+        setHomeId(pick ? pick.home_id : null);
+        if (!pick) setLoading(false);
+      })
+      .catch((e: Error) => {
+        setError(e.message);
+        setLoading(false);
+      });
+  }, []);
+
+  // 2. Load the selected home's config + latest Decision.
+  useEffect(() => {
+    if (!homeId) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    Promise.all([getHome(homeId), getLatest(homeId)])
+      .then(([h, d]) => {
+        if (cancelled) return;
+        setHome(h);
+        setDecision(d);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [homeId]);
+
+  function selectHome(id: string) {
+    setWhyRoom(null);
+    setHomeId(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("home", id);
+    window.history.replaceState(null, "", url);
+  }
+
+  const coWarning = decision?.safety.recommend_co_alarm
+    ? decision.safety.warnings.find((w) => /alarm/i.test(w))
+    : undefined;
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div>
+          <h1>THERMOPULSE</h1>
+          <p className="subtitle">Cold-night alerts for caregivers</p>
+        </div>
+        {isMockMode && <span className="badge badge-grey">Mock mode</span>}
+      </header>
+
+      <section className="toolbar">
+        <label className="switcher">
+          <span>Home</span>
+          <select
+            value={homeId ?? ""}
+            onChange={(e) => selectHome(e.target.value)}
+            disabled={homes.length === 0}
+          >
+            {homes.map((h) => (
+              <option key={h.home_id} value={h.home_id}>
+                {h.display_name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {decision && (
+          <span className={`badge badge-${decision.data_label}`}>
+            {LABELS[decision.data_label] ?? decision.data_label}
+          </span>
+        )}
+      </section>
+
+      {error && <div className="error">Could not load: {error}</div>}
+      {loading && !error && <div className="loading">Loading…</div>}
+
+      {!loading && !error && decision && home && (
+        <>
+          {coWarning && (
+            <div className="banner-co" role="alert">
+              <strong>Carbon monoxide:</strong> {coWarning}
+            </div>
+          )}
+
+          <main className="grid">
+            {decision.rooms.map((room) => (
+              <RoomCard
+                key={room.room_id}
+                room={room}
+                home={home}
+                safety={decision.safety}
+                onWhy={setWhyRoom}
+              />
+            ))}
+          </main>
+
+          <footer className="footer">
+            Last run {hhmm(decision.run_ts)} · engine {decision.engine_version}
+          </footer>
+
+          {whyRoom && (
+            <WhyDrawer decision={decision} roomId={whyRoom} onClose={() => setWhyRoom(null)} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
