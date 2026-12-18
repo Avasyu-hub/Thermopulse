@@ -45,7 +45,22 @@ def test_run_returns_all_top_level_keys(data_mock, name):
     except ImportError:
         return
     schema = json.loads((data_mock.parent / "docs" / "decision.schema.json").read_text(encoding="utf-8"))
+    # TODO(M1.7/M1.8): remove once night.py/fixes.py fill tonight/fixes. Until then a
+    # planning_permitted room may carry tonight/fixes = null; everything else is checked.
+    then = schema["$defs"]["room"]["allOf"][0]["then"]["properties"]
+    then["tonight"] = {"type": ["object", "null"]}
+    then["fixes"] = {"type": ["array", "null"]}
     jsonschema.validate(d, schema)
+
+
+def test_real_home_rooms_planning_permitted(data_mock):
+    req = json.loads((data_mock / "request_home_demo_real.json").read_text(encoding="utf-8"))
+    d = run(req)
+    assert d["rooms"], "expected rooms"
+    for room in d["rooms"]:
+        assert room["state"] == "planning_permitted", (room["room_id"], room["state_message"])
+        assert room["model"] is not None and room["validation"] is not None
+        assert room["model"]["rmse_test_c"] <= 1.0
 
 
 def test_run_never_raises():

@@ -1,17 +1,30 @@
 """THERMOPULSE engine: EngineRequest -> Decision (docs/CONTRACT.md §4–5).
 
-M1.1 skeleton: `run()` returns a Decision with every top-level key. Rooms are
-placeholders (state `model_unavailable`) until checks/safety/validation/night/fixes land.
+Orchestration follows docs/ENGINE_SPEC.md §9. Safety, night simulation, and fixes
+are stubs until M1.6–M1.8 land.
 """
 from __future__ import annotations
 
 import re
 
+from .checks import CheckFailure, data_checks
 from .config import ENGINE_VERSION, load_config
 from .model import FitResult, fit, simulate
 from .timeutil import format_ts, parse_ts
+from .validate import ValidationResult, model_to_dict, validate
 
-__all__ = ["run", "simulate", "fit", "FitResult", "load_config", "ENGINE_VERSION"]
+__all__ = [
+    "run",
+    "simulate",
+    "fit",
+    "FitResult",
+    "data_checks",
+    "CheckFailure",
+    "validate",
+    "ValidationResult",
+    "load_config",
+    "ENGINE_VERSION",
+]
 
 _SLEEPERS = {"elderly", "baby", "adult", "none"}
 _LABELS = {"real", "simulated", "mixed"}
@@ -20,7 +33,7 @@ LIMITATIONS = [
     "Range includes model fit uncertainty, not forecast error.",
     "Cannot detect carbon monoxide.",
 ]
-PLACEHOLDER_MESSAGE = "Prediction unavailable for this room (engine not finished yet)."
+NIGHT_STUB_MESSAGE = "Model validated on unseen readings; tonight's prediction is not ready yet."
 
 
 def _home_id(home: dict) -> str:
@@ -28,14 +41,14 @@ def _home_id(home: dict) -> str:
     return hid if re.fullmatch(r"[a-z0-9_]+", hid) else "unknown"
 
 
-def _placeholder_room(room: dict) -> dict:
+def _room_base(room: dict) -> dict:
     sleeper = room.get("sleeper")
     return {
         "room_id": str(room.get("room_id") or "unknown"),
         "name": str(room.get("name") or room.get("room_id") or "Room"),
         "sleeper": sleeper if sleeper in _SLEEPERS else "none",
         "state": "model_unavailable",
-        "state_message": PLACEHOLDER_MESSAGE,
+        "state_message": "",
         "model": None,
         "validation": None,
         "tonight": None,
@@ -44,28 +57,82 @@ def _placeholder_room(room: dict) -> dict:
     }
 
 
+def _stub_safety() -> dict:
+    return {
+        "status": "ok",
+        "rules_fired": [],
+        "warnings": [],
+        "recommend_co_alarm": False,
+    }
+
+
+def _evaluate_room(room: dict, readings: list[dict], outdoor_history: list[dict], cfg: dict) -> dict:
+    out = _room_base(room)
+
+    # C1–C5 data checks.
+    check = data_checks(readings, outdoor_history, cfg)
+    if check is not None:
+        out["state"] = check.state
+        out["state_message"] = check.state_message
+        out["evidence_request"] = check.evidence_request
+        return out
+
+    # Validation: 70/30 split, RMSE check, full refit, post-fit outlier check.
+    val = validate(readings, outdoor_history, room, cfg)
+    out["validation"] = val.validation
+    out["model"] = model_to_dict(val.model, val)
+    if val.state is not None:
+        out["state"] = val.state
+        out["state_message"] = val.state_message
+        out["evidence_request"] = val.evidence_request
+        return out
+
+    # Passed checks and validation -> planning_permitted (ENGINE_SPEC §9).
+    # TODO(M1.7/M1.8): fill `tonight` (night.py) and `fixes` (fixes.py); until then they
+    # stay None, which the full schema rejects for this state (see test_skeleton.py).
+    out["state"] = "planning_permitted"
+    out["state_message"] = NIGHT_STUB_MESSAGE
+    return out
+
+
 def _assemble(req: dict, cfg: dict) -> dict:
     home = req.get("home") if isinstance(req.get("home"), dict) else {}
     rooms_in = [r for r in (home.get("rooms") or []) if isinstance(r, dict)]
     readings = req.get("readings") if isinstance(req.get("readings"), dict) else {}
+    outdoor_history = req.get("outdoor_history") if isinstance(req.get("outdoor_history"), list) else []
     now = parse_ts(req.get("now"))
     label = home.get("data_label")
+
+    safety = _stub_safety()
+    rooms_out = []
+    for room in rooms_in:
+        rid = str(room.get("room_id") or "")
+        rs = readings.get(rid)
+        rs_list = rs if isinstance(rs, list) else []
+        try:
+            rooms_out.append(_evaluate_room(room, rs_list, outdoor_history, cfg))
+        except Exception:  # one bad room must not wipe the others
+            out = _room_base(room)
+            out["state_message"] = "Prediction unavailable for this room."
+            rooms_out.append(out)
+
     decision = {
         "engine_version": ENGINE_VERSION,
         "home_id": _home_id(home),
         # Deterministic: the run timestamp is the request's `now`, not the wall clock.
         "run_ts": format_ts(now) if now else "",
         "data_label": label if label in _LABELS else "real",
-        "safety": {"status": "ok", "rules_fired": [], "warnings": [], "recommend_co_alarm": False},
-        "rooms": [_placeholder_room(r) for r in rooms_in],
+        "safety": safety,
+        "rooms": rooms_out,
         "alert": {"send": False, "room_id": None, "level": "none", "facts": {}},
         "trace": {
             "readings_used": {
                 str(r.get("room_id")): len(readings.get(r.get("room_id")) or [])
+                if isinstance(readings.get(r.get("room_id")), list) else 0
                 for r in rooms_in
             },
             "forecast_source": str(req.get("forecast_source") or "open-meteo"),
-            "rules_fired": [],
+            "rules_fired": list(safety["rules_fired"]),
             "fixes_considered": [],
             "fixes_rejected": [],
             "thresholds": {
