@@ -21,7 +21,7 @@ THERMOPULSE aims to help caregivers understand indoor temperature patterns and m
 
 THERMOPULSE is designed as an intelligent indoor temperature monitoring and decision-support system.
 
-Its intended workflow includes:
+Its workflow includes:
 
 1. Collecting indoor temperature and humidity readings.
 2. Organising readings by room and timestamp.
@@ -47,9 +47,9 @@ The project is organised into four main components.
 
 ### Thermal Engine
 
-The engine is responsible for processing temperature readings, evaluating room conditions and generating decision outputs.
+The M1 thermal engine has been implemented and merged into the main branch.
 
-Its planned responsibilities include:
+The implementation includes:
 
 - Data validation.
 - Temperature model evaluation.
@@ -57,8 +57,9 @@ Its planned responsibilities include:
 - Safety-rule evaluation.
 - Heating and improvement recommendations.
 - Decision tracing.
+- Contract and determinism tests.
 
-The engine's final completeness and validation results must be confirmed against the integrated M1 implementation.
+The engine is available in the repository under the `engine-v0.1.0` release tag. Its automated test suite contains 49 passing tests.
 
 ### Backend and Cloud Layer
 
@@ -71,7 +72,7 @@ The planned cloud architecture uses:
 - Amazon SNS for notifications.
 - Amazon EventBridge Scheduler for scheduled execution.
 
-These integrations are subject to successful deployment and end-to-end verification.
+These integrations remain subject to successful deployment and end-to-end verification.
 
 ### Frontend Layer
 
@@ -82,6 +83,8 @@ The React-based dashboard is intended to display:
 - Temperature predictions.
 - Heating recommendations.
 - Decision explanations.
+
+The frontend currently supports development and demonstration using mock data. Live backend integration must be verified separately.
 
 ## 5. M4 Contributions: Data and AI Explanation
 
@@ -121,9 +124,13 @@ Its implementation includes:
 - A template-based explanation fallback.
 - An optional Strands/Bedrock integration.
 - Number-checking logic to reduce unsupported numerical claims.
-- Automated tests.
+- Handling for missing improvement recommendations.
+- Context-aware cold-temperature explanations.
+- Regression tests for safety and explanation behaviour.
 
-Seven explainer tests passed.
+All 12 explainer tests passed.
+
+The combined engine and explainer test suite passed all 61 tests.
 
 Actual Bedrock generation and cloud integration have not yet been verified.
 
@@ -145,7 +152,9 @@ A Press Information Bureau release dated 23 October 2025 reported 3,639 deaths a
 
 This demonstrates the importance of cold-weather safety awareness, although the statistic is not specific to elderly people.
 
-Reference: [Press Information Bureau, Government of India — NHRC release (23 October 2025)](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2181841).
+Reference: Press Information Bureau, Government of India — NHRC release (23 October 2025).
+
+https://www.pib.gov.in/PressReleasePage.aspx?PRID=2181841
 
 ### Carbon Monoxide Safety
 
@@ -175,6 +184,14 @@ Physical sensor collection and validation must be documented separately when gen
 
 No real-world prediction accuracy or RMSE value should be reported without an actual evaluation using appropriate measured data.
 
+The automated test suite currently reports:
+
+- Thermal engine: 49 passing tests.
+- Explainer: 12 passing tests.
+- Combined total: 61 passing tests.
+
+These tests verify software behaviour and do not establish physical sensor or real-world prediction accuracy.
+
 ## 8. Limitations
 
 - Physical sensor readings are not yet available in the M4 development environment.
@@ -191,7 +208,7 @@ AI-assisted development was used during implementation and documentation.
 
 The explainer component includes an optional Strands/Bedrock integration with a template fallback. Its cloud execution must be verified separately.
 
-The project's AI usage details are documented in `docs/AI_USE.md`.
+AI-assisted contributions across the project are documented in `docs/AI_USE.md`.
 
 ## 10. Conclusion
 
@@ -199,4 +216,4 @@ THERMOPULSE explores how sensor data, thermal modelling, cloud services and AI-g
 
 Its goal is to make indoor temperature monitoring more understandable and support safer, more informed decisions during cold weather.
 
-The project combines data validation utilities, an explanation component and a planned cloud-connected dashboard into a broader cold-night safety solution.
+The project combines a tested thermal engine, data validation utilities, an explanation component and a cloud-connected architecture into a broader cold-night safety solution.

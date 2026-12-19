@@ -1,6 +1,7 @@
 import json
 import os
 import re
+from datetime import datetime
 
 # ---------- Number safety check ----------
 # Rule from the README: a message may only contain numbers that
@@ -139,17 +140,64 @@ def template_message(decision):
     # Normal cold-night warning
     f = alert["facts"]
     lo, hi = f["min_range_c"]
-    cost = "free" if f["top_fix_cost_inr"] == 0 else f"Rs {f['top_fix_cost_inr']}"
-    subject = f"{f['room_name']} may fall to about {_num(f['min_c'])} °C by {f['min_time_local']} tonight"
-    body = (
-        f"THERMOPULSE estimates the {f['room_name']} will drop below your alert level of "
-        f"{_num(f['alert_level_c'])} °C from about {f['below_alert_from_local']}, "
-        f"reaching about {_num(f['min_c'])} °C (range {_num(lo)}-{_num(hi)} °C). "
-        f"Cheapest option: {f['top_fix_label']} (about {_num(f['top_fix_min_c'])} °C, {cost}). "
-        f"This is a model estimate from your room's readings and tonight's forecast."
-    )
-    return {"subject": subject, "body": body, "generated_by": "template"}
 
+    fix_label = f.get("top_fix_label")
+    fix_temp = f.get("top_fix_min_c")
+    fix_cost = f.get("top_fix_cost_inr")
+
+    if fix_label is None or fix_temp is None or fix_cost is None:
+        recommendation = "No suitable fix is currently available."
+    else:
+        cost = "free" if fix_cost == 0 else f"Rs {fix_cost}"
+        recommendation = (
+            f"Best option: {fix_label} "
+            f"(about {_num(fix_temp)} °C, {cost})."
+        )
+
+    already_below = False
+    for room in decision.get("rooms", []):
+        if room.get("room_id") == alert.get("room_id"):
+            timestamps = room.get("tonight", {}).get("ts", [])
+            if timestamps:
+                try:
+                    start_time = datetime.fromisoformat(
+                        timestamps[0]
+                    ).strftime("%H:%M")
+                    already_below = (
+                        start_time == f.get("below_alert_from_local")
+                    )
+                except (ValueError, TypeError):
+                    pass
+            break
+
+    if already_below:
+        timing = (
+            f"is already below your alert level of "
+            f"{_num(f['alert_level_c'])} °C at "
+            f"{f['below_alert_from_local']}"
+        )
+    else:
+        timing = (
+            f"will drop below your alert level of "
+            f"{_num(f['alert_level_c'])} °C from about "
+            f"{f['below_alert_from_local']}"
+        )
+
+    subject = (
+        f"{f['room_name']} may fall to about "
+        f"{_num(f['min_c'])} °C by {f['min_time_local']} tonight"
+    )
+
+    body = (
+        f"THERMOPULSE estimates the {f['room_name']} {timing}, "
+        f"reaching about {_num(f['min_c'])} °C "
+        f"(range {_num(lo)}-{_num(hi)} °C). "
+        f"{recommendation} "
+        f"This is a model estimate from your room's readings "
+        f"and tonight's forecast."
+    )
+
+    return {"subject": subject, "body": body, "generated_by": "template"}
 
 # ---------- Strands Agents (AI) version ----------
 
@@ -217,4 +265,3 @@ if __name__ == "__main__":
 
     fake = "Bedroom will fall to 12 °C by 06:50 tonight."
     print("NUMBER CHECK on fake message:", find_invalid_numbers(fake, facts))
-    
