@@ -25,12 +25,17 @@ if (Test-Path $explainer) {
     Write-Warning "explainer\ not found - the built-in template message will be used"
 }
 
-$mock = Join-Path $root "data-mock\decision_home_demo_real.json"
-if (Test-Path $mock) {
+$mockDir = Join-Path $root "data-mock"
+if (Test-Path $mockDir) {
     $dst = Join-Path $backend "data_mock"
     New-Item -ItemType Directory -Force $dst | Out-Null
-    Copy-Item $mock $dst
-    Write-Host "OK   mock decision copied (used only if the engine is missing)"
+    $reqs = Get-ChildItem $mockDir -Filter "request_*.json"
+    $reqs | Copy-Item -Destination $dst
+    $decision = Join-Path $mockDir "decision_home_demo_real.json"
+    if (Test-Path $decision) { Copy-Item $decision $dst }
+    Write-Host "OK   demo fixtures copied: $($reqs.Count) request files"
+} else {
+    Write-Warning "data-mock\ not found - demo homes will run live"
 }
 
 Get-ChildItem $backend -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue |

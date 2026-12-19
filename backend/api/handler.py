@@ -161,7 +161,8 @@ def get_readings(event):
         except ValueError:
             raise ApiError(400, "since must be an ISO 8601 timestamp")
     rows = ddb.get_readings(home["home_id"], room_id, since)
-    return 200, [{"ts": r["ts"], "temp_c": r["temp_c"], "heater_on": r.get("heater_on", 0)} for r in rows]
+    return 200, [{"ts": r["ts"], "temp_c": r["temp_c"], "heater_on": r.get("heater_on", 0), "source": r.get("source")}
+                 for r in rows]
 
 
 def run_home(event):
