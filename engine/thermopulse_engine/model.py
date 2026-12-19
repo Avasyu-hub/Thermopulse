@@ -74,7 +74,7 @@ class FitResult:
 
 
 MSG_TOO_FEW = "Too few usable readings to fit the room model."
-MSG_NO_OUTDOOR = "Outdoor temperature unavailable."
+MSG_NO_OUTDOOR = "Outdoor temperature unavailable"
 
 
 def fit_arrays(temps, dt_h, tout, heater, cfg: dict | None = None) -> FitResult:

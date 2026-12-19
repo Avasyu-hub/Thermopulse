@@ -28,7 +28,7 @@ MSG_C4 = (
     "Readings jump suddenly. Is the sensor near the heater, a window or in sunlight? "
     "Move it to chest height on an inside wall."
 )
-MSG_C5 = "Outdoor temperature unavailable."
+MSG_C5 = "Outdoor temperature unavailable"
 
 
 @dataclass
