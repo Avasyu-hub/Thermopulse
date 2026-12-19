@@ -15,7 +15,7 @@ The engine must be **deterministic** (same input → same output), never raise o
 
 | Name | Value | Meaning |
 |---|---|---|
-| `ENGINE_VERSION` | `"0.1.0"` | bump on any logic change |
+| `ENGINE_VERSION` | `"0.1.1"` | bump on any logic change |
 | `MIN_READINGS` | 24 | fewer → `insufficient_readings` |
 | `MIN_SPAN_H` | 2.0 | shorter → `insufficient_readings` |
 | `MAX_GAP_FRACTION` | 0.25 | gaps > 30 min summing to more than this share of the span → `insufficient_readings` |
@@ -64,6 +64,8 @@ def simulate(t0_temp, dt_h, tout, heater, k, g) -> np.ndarray:
 
 **Outdoor temperature at a reading's time:** linear interpolation of the hourly `outdoor_history` (and `forecast` at night).
 
+For reading times (C5, fit, validate, the night bridge) the series is `outdoor_history` merged with `forecast` (deduped by `ts`, history wins, sorted); a reading is covered only if a series point lies within 60 min of it, so edge values are held for up to 60 min beyond the first/last point.
+
 ### 2.1 Fit (`fit()`)
 
 1. Align: for each reading `i`: `T_i`, `tout_i` (interpolated), `h_i`, `dt_i`.
@@ -103,6 +105,8 @@ In this order; the first failure sets the state:
 | C3 | any `temp_c` outside (-10, 50) | `inconsistent_readings` | "Some readings are impossible. Check the sensor wiring." |
 | C4 | > 3 jumps of > 2 °C within ≤ 10 min | `inconsistent_readings` | "Readings jump suddenly. Is the sensor near the heater, a window or in sunlight? Move it to chest height on an inside wall." |
 | C5 | no `outdoor_history` covering the readings | `model_unavailable` | — (backend problem; message "Outdoor temperature unavailable") |
+
+C5 uses the merged `outdoor_history` + `forecast` series with the 60-minute edge hold (§2): it fails only when a reading has no point of that series within 60 min.
 
 **Rule S8 applies to evidence requests:** never ask to switch heating off overnight for an elderly or baby sleeper. Only ask for normal logging or sensor placement.
 

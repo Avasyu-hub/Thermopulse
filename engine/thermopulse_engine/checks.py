@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .config import load_config
-from .timeutil import interp_series, to_epoch_h
+from .timeutil import OUTDOOR_EDGE_HOLD_H, interp_series, to_epoch_h
 
 GAP_THRESHOLD_H = 0.5          # 30 minutes
 JUMP_WINDOW_MIN = 10.0         # <= 10 minutes between readings
@@ -139,9 +139,10 @@ def data_checks(
             check_id="C4",
         )
 
-    # C5: outdoor_history must cover all reading timestamps.
+    # C5: the outdoor series (outdoor_history merged with forecast by run()) must cover
+    # all reading timestamps, holding edge values for up to OUTDOOR_EDGE_HOLD_H.
     ts = [r[3] for r in rows]
-    tout = interp_series(outdoor_history or [], ts)
+    tout = interp_series(outdoor_history or [], ts, hold_h=OUTDOOR_EDGE_HOLD_H)
     if not np.all(np.isfinite(tout)):
         return CheckFailure(
             state="model_unavailable",

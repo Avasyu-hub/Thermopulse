@@ -8,7 +8,8 @@ import numpy as np
 
 from .config import load_config
 from .model import FitResult, simulate
-from .timeutil import format_ts, interp_series, parse_ts, to_epoch_h
+from .timeutil import (OUTDOOR_EDGE_HOLD_H, format_ts, interp_series, merged_outdoor,
+                       parse_ts, to_epoch_h)
 
 BRIDGE_MAX_GAP_H = 1.0   # last reading within 60 min of night.start -> use it directly
 MSG_NO_NIGHT = "Tonight's window or forecast is unavailable, so no prediction can be made."
@@ -48,20 +49,6 @@ def heater_off_time(room: dict, fit_res: FitResult, start: datetime) -> datetime
     return off
 
 
-def merged_outdoor(outdoor_history: list[dict], forecast: list[dict]) -> list[dict]:
-    """outdoor_history plus forecast points at timestamps the history does not have."""
-    seen, out = set(), []
-    for series in (outdoor_history or [], forecast or []):
-        for p in series:
-            if not isinstance(p, dict):
-                continue
-            x = to_epoch_h(p.get("ts"))
-            if np.isfinite(x) and x not in seen:
-                seen.add(x)
-                out.append(p)
-    return out
-
-
 def last_reading(readings: list[dict]) -> tuple[datetime, float] | None:
     best = None
     for rd in readings or []:
@@ -98,7 +85,8 @@ def start_temperature(readings, outdoor_history, forecast, start: datetime, k: f
     if gap_h <= BRIDGE_MAX_GAP_H:
         return temp_last
     grid = _grid(t_last, start, int(cfg["NIGHT_STEP_MIN"]))
-    tout = interp_series(merged_outdoor(outdoor_history, forecast), [format_ts(t) for t in grid])
+    tout = interp_series(merged_outdoor(outdoor_history, forecast), [format_ts(t) for t in grid],
+                         hold_h=OUTDOOR_EDGE_HOLD_H)
     if not np.all(np.isfinite(tout)):
         return None
     dt_h = np.diff([t.timestamp() / 3600.0 for t in grid])

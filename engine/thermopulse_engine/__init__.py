@@ -13,7 +13,7 @@ from .fixes import considered_ids, plan_room, rank_fixes
 from .model import FitResult, fit, simulate
 from .night import alert_level, simulate_night
 from .safety import SafetyResult, evaluate_safety
-from .timeutil import format_ts, parse_ts
+from .timeutil import format_ts, merged_outdoor, parse_ts
 from .trace import build_alert, build_trace, enforce_room_rules, to_plain
 from .validate import ValidationResult, model_to_dict, validate
 
@@ -143,11 +143,15 @@ def _assemble(req: dict, cfg: dict) -> dict:
     home = req.get("home") if isinstance(req.get("home"), dict) else {}
     rooms_in = [r for r in (home.get("rooms") or []) if isinstance(r, dict)]
     readings = req.get("readings") if isinstance(req.get("readings"), dict) else {}
-    outdoor_history = req.get("outdoor_history") if isinstance(req.get("outdoor_history"), list) else []
+    forecast = req.get("forecast") if isinstance(req.get("forecast"), list) else []
+    history = req.get("outdoor_history") if isinstance(req.get("outdoor_history"), list) else []
+    # Outdoor temperature at reading times comes from history merged with forecast, so
+    # readings past the last history hour are still covered (ENGINE_SPEC §2, §4).
+    outdoor_history = merged_outdoor(history, forecast)
     now = parse_ts(req.get("now"))
     ctx = {
         "home": home,
-        "forecast": req.get("forecast") if isinstance(req.get("forecast"), list) else [],
+        "forecast": forecast,
         "night": req.get("night") if isinstance(req.get("night"), dict) else {},
         "fits": {},
     }

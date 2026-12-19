@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thermopulse-engine"
-version = "0.1.0"
+version = "0.1.1"
 description = "THERMOPULSE engine: one-zone room cooling model, validation, night simulation and fix ranking"
 requires-python = ">=3.12"
 dependencies = ["numpy"]

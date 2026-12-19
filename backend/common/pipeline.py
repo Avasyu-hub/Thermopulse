@@ -39,7 +39,7 @@ def _engine_version(mod):
         for attr in ("ENGINE_VERSION", "VERSION", "__version__"):
             if hasattr(m, attr):
                 return str(getattr(m, attr))
-    return "0.1.0"
+    return "0.1.1"
 
 
 def _stub_run(request):
