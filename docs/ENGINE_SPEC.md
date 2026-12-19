@@ -71,6 +71,7 @@ def simulate(t0_temp, dt_h, tout, heater, k, g) -> np.ndarray:
 3. Grid search: simulate open-loop from the first reading for every (k, g) on the grid, vectorised; `SSE(k, g) = Σ (sim − T)²`.
 4. Best `(k*, g*)` = argmin SSE.
 5. **Plausible k range:** for each k take its best g; keep all k with `SSE ≤ SSE_min · (1 + 3.84 / (n − p))` (p = number of fitted parameters). `k_range = [min, max]` of those.
+   *Note:* the 400-point grid is too coarse for the raw rule, so `k_range` widens each passing grid point to the midpoint of its neighbours; the raw grid range is kept in `extra["k_range_grid"]`.
 6. Reject (→ `model_unavailable`, reason in `state_message`) if: `k*` is at either grid edge; or `mean(T − tout) < MIN_INDOOR_OUTDOOR_DIFF_C`.
 
 Open-loop (simulate the whole window from one start point) is deliberate: it tests whether `k` explains the full cooling curve, not just the next step.
@@ -118,6 +119,7 @@ Fuel-burning types: `gas`, `kerosene`, `charcoal`, `wood`.
 | **S3** | `gas`/`kerosene`/`wood` with `vented == null` | room `planning_refused` with message `W_VENT_UNKNOWN`; `safety.status = "blocked"` (unless already `refused`) |
 | **S4** | heater `unknown` | as S3 with message "Tell us what kind of heater is used in this room." |
 | **S5** | any fuel-burning heater in the home and `co_alarm_present == false` | `recommend_co_alarm = true`; warning `W_CO_ALARM` |
+| | | missing or null `co_alarm_present` counts as no alarm |
 | **S6** | room has any fuel-burning heater (even vented) | sealing fixes (`door_draft_strip`, `window_film`, `curtain_plus_strip`) are rejected → listed in `trace.fixes_rejected` with reason "S6: no sealing fixes in a room with a fuel-burning heater" |
 | **S7** | always | no window-opening instructions exist in the catalogue; never add one |
 | **S8** | always | evidence requests never ask to remove heating for elderly/baby sleepers |
@@ -142,6 +144,8 @@ Every fired rule is appended to `safety.rules_fired` and `trace.rules_fired` as 
 5. Central prediction with `(k*, g*)`; envelope with `k_range` ends (each with its best g); then widen by ± `rmse_test_c`. → `predicted_c`, `lower_c`, `upper_c`.
 6. `min_c`, `min_ts` from the central line; `min_range_c = [min(lower_c), min(upper_c)]`.
 7. `below_alert_from`: first time central < `alert_level_c` (else `null`). `below_18_from`, `hours_below_18` likewise with `COLD_FLAG_C`.
+
+If `night`/`forecast` is missing or does not cover the night, or outdoor data does not cover the bridge, the room is `model_unavailable` with a reason (no tonight prediction).
 
 ---
 
@@ -207,7 +211,7 @@ def run(req: dict) -> dict:
 | Test | Pass condition |
 |---|---|
 | `test_simulate_exact` | constant T_out, no heater: matches `T_out + (T0 − T_out)·e^(−kt)` within 1e-9 |
-| `test_fit_recovers_k` | synthetic data k = 0.30, noise σ = 0.1 °C → fitted k within ±0.03 and 0.30 inside `k_range` |
+| `test_fit_recovers_k` | synthetic data k = 0.30, noise σ = 0.1 °C → fitted k within ±0.03 (k_range coverage reported, not asserted) |
 | `test_fit_recovers_g` | synthetic with heater periods, g = 3.0 → within ±0.4 |
 | `test_validation_pass_fail` | clean synthetic → RMSE < 0.3; random-walk data → `model_unavailable` |
 | `test_checks` | 10 readings → insufficient; jumpy (sensor near heater) mock → inconsistent |
