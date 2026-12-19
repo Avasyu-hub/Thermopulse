@@ -109,10 +109,16 @@ def template_message(decision):
                 # skip if the safety warnings already say the same thing
                 if state_msg and state_msg in warnings_text:
                     continue
-                text = state_msg
-                req = room.get("evidence_request")
-                if req:
-                    text += " " + req.get("what", "") + " " + req.get("why", "")
+                req = room.get("evidence_request") or {}
+                what = (req.get("what") or "").strip()
+                why = (req.get("why") or "").strip()
+
+                # Avoid repeating state_message at the start of evidence_request.what.
+                if state_msg and what.startswith(state_msg):
+                    what = what[len(state_msg):].lstrip()
+
+                parts = [part for part in (state_msg, what, why) if part]
+                text = " ".join(parts)
                 problems.append(f"{room.get('name', 'A room')}: {text}".strip())
         if problems:
             return {
