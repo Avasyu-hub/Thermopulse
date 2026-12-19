@@ -12,21 +12,20 @@ __pycache__/
 venv/
 *.egg-info/
 .pytest_cache/
-
 # AWS SAM
 .aws-sam/
-
 # Node / web
 node_modules/
 web/dist/
 web/.env.local
-
 # OS / editors
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
-
 # Large or private raw logs (commit the cleaned CSV in data/real/ instead)
 data/raw/
-.venv/
+# add these lines to the repo's .gitignore
+backend/thermopulse_engine/
+backend/explainer/
+backend/data_mock/
