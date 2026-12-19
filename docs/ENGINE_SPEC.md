@@ -119,6 +119,7 @@ Fuel-burning types: `gas`, `kerosene`, `charcoal`, `wood`.
 | **S3** | `gas`/`kerosene`/`wood` with `vented == null` | room `planning_refused` with message `W_VENT_UNKNOWN`; `safety.status = "blocked"` (unless already `refused`) |
 | **S4** | heater `unknown` | as S3 with message "Tell us what kind of heater is used in this room." |
 | **S5** | any fuel-burning heater in the home and `co_alarm_present == false` | `recommend_co_alarm = true`; warning `W_CO_ALARM` |
+| | | missing or null `co_alarm_present` counts as no alarm |
 | **S6** | room has any fuel-burning heater (even vented) | sealing fixes (`door_draft_strip`, `window_film`, `curtain_plus_strip`) are rejected → listed in `trace.fixes_rejected` with reason "S6: no sealing fixes in a room with a fuel-burning heater" |
 | **S7** | always | no window-opening instructions exist in the catalogue; never add one |
 | **S8** | always | evidence requests never ask to remove heating for elderly/baby sleepers |

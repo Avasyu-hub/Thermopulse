@@ -1,7 +1,7 @@
 """THERMOPULSE engine: EngineRequest -> Decision (docs/CONTRACT.md §4–5).
 
-Orchestration follows docs/ENGINE_SPEC.md §9. Safety, night simulation, and fixes
-are stubs until M1.6–M1.8 land.
+Orchestration follows docs/ENGINE_SPEC.md §9. Safety (S1–S5) runs first; night
+simulation and fixes are stubs until M1.7–M1.8 land.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import re
 from .checks import CheckFailure, data_checks
 from .config import ENGINE_VERSION, load_config
 from .model import FitResult, fit, simulate
+from .safety import SafetyResult, evaluate_safety
 from .timeutil import format_ts, parse_ts
 from .validate import ValidationResult, model_to_dict, validate
 
@@ -22,6 +23,8 @@ __all__ = [
     "CheckFailure",
     "validate",
     "ValidationResult",
+    "evaluate_safety",
+    "SafetyResult",
     "load_config",
     "ENGINE_VERSION",
 ]
@@ -57,13 +60,12 @@ def _room_base(room: dict) -> dict:
     }
 
 
-def _stub_safety() -> dict:
-    return {
-        "status": "ok",
-        "rules_fired": [],
-        "warnings": [],
-        "recommend_co_alarm": False,
-    }
+def _refused_room(room: dict, safety: SafetyResult) -> dict:
+    """S1–S4: planning_refused; model/validation/tonight/fixes stay None."""
+    out = _room_base(room)
+    out["state"] = "planning_refused"
+    out["state_message"] = safety.room_message[out["room_id"]]
+    return out
 
 
 def _evaluate_room(room: dict, readings: list[dict], outdoor_history: list[dict], cfg: dict) -> dict:
@@ -103,9 +105,13 @@ def _assemble(req: dict, cfg: dict) -> dict:
     now = parse_ts(req.get("now"))
     label = home.get("data_label")
 
-    safety = _stub_safety()
+    # Safety first (ENGINE_SPEC §5, §9): refused/blocked rooms are never fitted.
+    safety = evaluate_safety(home)
     rooms_out = []
     for room in rooms_in:
+        if safety.room_refused(str(room.get("room_id") or "unknown")):
+            rooms_out.append(_refused_room(room, safety))
+            continue
         rid = str(room.get("room_id") or "")
         rs = readings.get(rid)
         rs_list = rs if isinstance(rs, list) else []
@@ -122,7 +128,7 @@ def _assemble(req: dict, cfg: dict) -> dict:
         # Deterministic: the run timestamp is the request's `now`, not the wall clock.
         "run_ts": format_ts(now) if now else "",
         "data_label": label if label in _LABELS else "real",
-        "safety": safety,
+        "safety": safety.to_dict(),
         "rooms": rooms_out,
         "alert": {"send": False, "room_id": None, "level": "none", "facts": {}},
         "trace": {
@@ -132,7 +138,7 @@ def _assemble(req: dict, cfg: dict) -> dict:
                 for r in rooms_in
             },
             "forecast_source": str(req.get("forecast_source") or "open-meteo"),
-            "rules_fired": list(safety["rules_fired"]),
+            "rules_fired": [dict(r) for r in safety.rules_fired],
             "fixes_considered": [],
             "fixes_rejected": [],
             "thresholds": {
