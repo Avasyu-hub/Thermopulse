@@ -1,0 +1,27 @@
+{
+  "home_id": "home_demo_vent",
+  "display_name": "Test home: gas heater, venting unknown (simulated)",
+  "lat": 28.6139,
+  "lon": 77.209,
+  "timezone": "Asia/Kolkata",
+  "caregiver_email": "caregiver@example.com",
+  "alert_level_c": 16.0,
+  "budget_inr": 2000,
+  "co_alarm_present": false,
+  "rooms": [
+    {
+      "room_id": "bedroom",
+      "name": "Bedroom",
+      "sleeper": "elderly",
+      "heater": {
+        "type": "gas",
+        "vented": null,
+        "power_w": null,
+        "runs_until": null
+      },
+      "window_count": 1
+    }
+  ],
+  "is_demo": true,
+  "data_label": "simulated"
+}
