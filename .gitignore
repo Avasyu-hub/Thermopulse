@@ -29,3 +29,5 @@ data/raw/
 backend/thermopulse_engine/
 backend/explainer/
 backend/data_mock/
+.venv/
+.venv312/
