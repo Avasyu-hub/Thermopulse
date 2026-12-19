@@ -46,7 +46,9 @@ def build_engine_request(home, readings_by_room, weather, now, config_overrides=
         "home": home,
         "readings": readings,
         "outdoor_history": _between(outdoor_history, window_start - timedelta(hours=1), now),
-        "forecast": _between(forecast, timeutil.floor_hour(start), end),
+        # From the current hour (not night start), so a mid-day run's night bridge from
+        # the last reading to night start has outdoor temperatures to use.
+        "forecast": _between(forecast, timeutil.floor_hour(min(now, start)), end),
         "night": {"start": timeutil.iso(start), "end": timeutil.iso(end)},
         "config_overrides": config_overrides or {},
     }
