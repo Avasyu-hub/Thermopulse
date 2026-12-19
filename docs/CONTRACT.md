@@ -250,7 +250,7 @@ Sampling: every **5 minutes** (accepted range 1–15 min).
 | `model`, `validation`, `tonight`, `fixes` | **`null`** unless `state == "planning_permitted"` (exception: `model` + `validation` may be present when `state == "model_unavailable"`, so the UI can show why) |
 | `evidence_request` | `null` or `{"what": "...", "why": "..."}` when state is `insufficient_readings` / `inconsistent_readings` |
 | `fixes` | sorted best first: free fixes with `gain_c > 0` first, then by `gain_per_100inr` desc; only fixes with `gain_c ≥ 0.2` and `cost_inr ≤ budget_inr` |
-| `alert.send` | true if any `planning_permitted` room has `tonight.min_c < home.alert_level_c`, **or** any room is `planning_refused` (safety alert, `level: "safety"`) |
+| `alert.send` | true if any `planning_permitted` room has `tonight.min_c < home.alert_level_c`, **or** any room is `planning_refused` by S1/S2 (safety alert, `level: "safety"`; safety beats warning). Rooms blocked by S3/S4 (`safety.status = "blocked"`) send no alert. See ENGINE_SPEC §8 |
 | `alert.level` | `none \| warning \| safety` |
 | `alert.facts` | the **only** numbers the explainer may use |
 

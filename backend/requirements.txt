@@ -1,0 +1,7 @@
+# boto3 is already in the Lambda Python runtime, so it is not listed here.
+numpy>=1.26
+
+# Strands Agents is big (it can push the package past Lambda's 250 MB unzipped limit).
+# Get the stack deployed and working WITHOUT it first. Then uncomment, rebuild, redeploy.
+# If the deploy fails with a size error, comment it out again: the explainer falls back to the template text.
+# strands-agents
