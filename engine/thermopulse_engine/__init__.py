@@ -11,9 +11,10 @@ from .checks import CheckFailure, data_checks
 from .config import ENGINE_VERSION, load_config
 from .fixes import considered_ids, plan_room, rank_fixes
 from .model import FitResult, fit, simulate
-from .night import simulate_night
+from .night import alert_level, simulate_night
 from .safety import SafetyResult, evaluate_safety
 from .timeutil import format_ts, parse_ts
+from .trace import build_alert, build_trace, enforce_room_rules, to_plain
 from .validate import ValidationResult, model_to_dict, validate
 
 __all__ = [
@@ -34,11 +35,6 @@ __all__ = [
 
 _SLEEPERS = {"elderly", "baby", "adult", "none"}
 _LABELS = {"real", "simulated", "mixed"}
-LIMITATIONS = [
-    "One-zone model: ignores sun, cooking and body heat.",
-    "Range includes model fit uncertainty, not forecast error.",
-    "Cannot detect carbon monoxide.",
-]
 PERMITTED_MESSAGE = "Model validated on unseen readings."
 
 
@@ -176,6 +172,7 @@ def _assemble(req: dict, cfg: dict) -> dict:
 
     considered, rejected = _add_fixes(rooms_in, rooms_out, outdoor_history, safety, cfg, ctx)
 
+    rooms_out = [enforce_room_rules(r) for r in rooms_out]
     decision = {
         "engine_version": ENGINE_VERSION,
         "home_id": _home_id(home),
@@ -184,29 +181,10 @@ def _assemble(req: dict, cfg: dict) -> dict:
         "data_label": label if label in _LABELS else "real",
         "safety": safety.to_dict(),
         "rooms": rooms_out,
-        "alert": {"send": False, "room_id": None, "level": "none", "facts": {}},
-        "trace": {
-            "readings_used": {
-                str(r.get("room_id")): len(readings.get(r.get("room_id")) or [])
-                if isinstance(readings.get(r.get("room_id")), list) else 0
-                for r in rooms_in
-            },
-            "forecast_source": str(req.get("forecast_source") or "open-meteo"),
-            "rules_fired": [dict(r) for r in safety.rules_fired],
-            "fixes_considered": considered,
-            "fixes_rejected": rejected,
-            "thresholds": {
-                "min_readings": cfg["MIN_READINGS"],
-                "min_span_h": cfg["MIN_SPAN_H"],
-                "rmse_max_c": cfg["RMSE_MAX_C"],
-                "cold_flag_c": cfg["COLD_FLAG_C"],
-            },
-            "limitations": list(LIMITATIONS),
-        },
+        "alert": build_alert(rooms_out, safety, alert_level(home, cfg)),
+        "trace": build_trace(req, rooms_in, rooms_out, readings, safety, considered, rejected, cfg),
     }
-    if req.get("forecast_fetched_at"):
-        decision["trace"]["forecast_fetched_at"] = str(req["forecast_fetched_at"])
-    return decision
+    return to_plain(decision)
 
 
 def run(request: dict) -> dict:

@@ -47,7 +47,8 @@ def test_safety_charcoal(data_mock):
     assert {"rule": "S1", "room_id": "bedroom"} in d["safety"]["rules_fired"]
     assert d["safety"]["recommend_co_alarm"] is True
     assert d["trace"]["rules_fired"] == d["safety"]["rules_fired"]
-    # TODO(M1.8 alert): assert d["alert"]["level"] == "safety"
+    assert d["alert"]["send"] is True and d["alert"]["level"] == "safety"
+    assert d["alert"]["room_id"] == "bedroom"
 
 
 def test_safety_vent_unknown(data_mock):
