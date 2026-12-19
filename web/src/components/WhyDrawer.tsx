@@ -22,6 +22,11 @@ export default function WhyDrawer({ decision, roomId, onClose }: Props) {
   if (!room) return null;
   const m = room.model;
   const rules = trace.rules_fired.filter((r) => r.room_id === null || r.room_id === roomId);
+  // The engine tags each rejected fix with its room; show only this room's (untagged ones are shown everywhere).
+  const rejected = trace.fixes_rejected.filter((f) => {
+    const rid = (f as { room_id?: string | null }).room_id;
+    return !rid || rid === roomId;
+  });
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
@@ -81,10 +86,10 @@ export default function WhyDrawer({ decision, roomId, onClose }: Props) {
         <section>
           <h4>Fixes considered</h4>
           <p className="mono">{trace.fixes_considered.join(", ") || "—"}</p>
-          {trace.fixes_rejected.length > 0 && (
+          {rejected.length > 0 && (
             <>
               <h4>Fixes rejected</h4>
-              <ul>{trace.fixes_rejected.map((f) => <li key={f.fix_id}><span className="mono">{f.fix_id}</span>: {f.reason}</li>)}</ul>
+              <ul>{rejected.map((f, i) => <li key={`${f.fix_id}-${i}`}><span className="mono">{f.fix_id}</span>: {f.reason}</li>)}</ul>
             </>
           )}
         </section>

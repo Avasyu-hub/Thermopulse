@@ -151,6 +151,7 @@ export interface Alert {
 export interface RejectedFix {
   fix_id: string;
   reason: string;
+  room_id?: string | null;
 }
 
 export interface Trace {
