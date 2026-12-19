@@ -7,7 +7,7 @@
 |---|---|---|---|---|
 | **M1** | **Avasyu Roy** (team lead) | Engine lead: physics model, validation, safety rules, fixes | `engine/` | Sejal's ESP32 logging; final review of everything |
 | **M2** | **Dhruba** | Cloud / backend: AWS account, SAM, Lambda, DynamoDB, API, schedule, SNS | `backend/`, `infra/` | Amplify deploy if Aheli is stuck |
-| **M3** | **Aheli Jana** | Front end: React dashboard on Amplify | `web/` | Video screen recordings of the app |
+| **M3** | **Avasyu** | Front end: React dashboard on Amplify | `web/` | Video screen recordings of the app |
 | **M4** | **Sejal** | Real data + sensor, Strands explainer, writeup, video, submission | `sensor/`, `data/`, `explainer/`, `docs/` | Demo-home seeding with Dhruba |
 
 ---
