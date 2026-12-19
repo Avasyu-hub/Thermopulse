@@ -145,6 +145,8 @@ Every fired rule is appended to `safety.rules_fired` and `trace.rules_fired` as 
 6. `min_c`, `min_ts` from the central line; `min_range_c = [min(lower_c), min(upper_c)]`.
 7. `below_alert_from`: first time central < `alert_level_c` (else `null`). `below_18_from`, `hours_below_18` likewise with `COLD_FLAG_C`.
 
+If `night`/`forecast` is missing or does not cover the night, or outdoor data does not cover the bridge, the room is `model_unavailable` with a reason (no tonight prediction).
+
 ---
 
 ## 7. Fixes (`fixes.py`)

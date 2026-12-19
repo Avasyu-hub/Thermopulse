@@ -1,7 +1,7 @@
 """THERMOPULSE engine: EngineRequest -> Decision (docs/CONTRACT.md §4–5).
 
-Orchestration follows docs/ENGINE_SPEC.md §9. Safety (S1–S5) runs first; night
-simulation and fixes are stubs until M1.7–M1.8 land.
+Orchestration follows docs/ENGINE_SPEC.md §9. Safety (S1–S5) runs first; fixes are
+a stub until M1.8 lands.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import re
 from .checks import CheckFailure, data_checks
 from .config import ENGINE_VERSION, load_config
 from .model import FitResult, fit, simulate
+from .night import simulate_night
 from .safety import SafetyResult, evaluate_safety
 from .timeutil import format_ts, parse_ts
 from .validate import ValidationResult, model_to_dict, validate
@@ -24,6 +25,7 @@ __all__ = [
     "validate",
     "ValidationResult",
     "evaluate_safety",
+    "simulate_night",
     "SafetyResult",
     "load_config",
     "ENGINE_VERSION",
@@ -36,7 +38,7 @@ LIMITATIONS = [
     "Range includes model fit uncertainty, not forecast error.",
     "Cannot detect carbon monoxide.",
 ]
-NIGHT_STUB_MESSAGE = "Model validated on unseen readings; tonight's prediction is not ready yet."
+PERMITTED_MESSAGE = "Model validated on unseen readings."
 
 
 def _home_id(home: dict) -> str:
@@ -68,7 +70,8 @@ def _refused_room(room: dict, safety: SafetyResult) -> dict:
     return out
 
 
-def _evaluate_room(room: dict, readings: list[dict], outdoor_history: list[dict], cfg: dict) -> dict:
+def _evaluate_room(room: dict, readings: list[dict], outdoor_history: list[dict], cfg: dict,
+                   ctx: dict) -> dict:
     out = _room_base(room)
 
     # C1–C5 data checks.
@@ -89,11 +92,20 @@ def _evaluate_room(room: dict, readings: list[dict], outdoor_history: list[dict]
         out["evidence_request"] = val.evidence_request
         return out
 
-    # Passed checks and validation -> planning_permitted (ENGINE_SPEC §9).
-    # TODO(M1.7/M1.8): fill `tonight` (night.py) and `fixes` (fixes.py); until then they
-    # stay None, which the full schema rejects for this state (see test_skeleton.py).
+    # Tonight (ENGINE_SPEC §6). Without a prediction the room cannot be planned.
+    tonight, reason = simulate_night(room, val.model, val.rmse_test_c, readings, outdoor_history,
+                                     ctx["forecast"], ctx["night"], ctx["home"], cfg)
+    if tonight is None:
+        out["state"] = "model_unavailable"
+        out["state_message"] = reason
+        return out
+
+    # Passed checks, validation and tonight -> planning_permitted (ENGINE_SPEC §9).
+    # TODO(M1.8): fill `fixes` (fixes.py); until then it stays None, which the full
+    # schema rejects for this state (see test_skeleton.py).
     out["state"] = "planning_permitted"
-    out["state_message"] = NIGHT_STUB_MESSAGE
+    out["state_message"] = PERMITTED_MESSAGE
+    out["tonight"] = tonight
     return out
 
 
@@ -103,6 +115,11 @@ def _assemble(req: dict, cfg: dict) -> dict:
     readings = req.get("readings") if isinstance(req.get("readings"), dict) else {}
     outdoor_history = req.get("outdoor_history") if isinstance(req.get("outdoor_history"), list) else []
     now = parse_ts(req.get("now"))
+    ctx = {
+        "home": home,
+        "forecast": req.get("forecast") if isinstance(req.get("forecast"), list) else [],
+        "night": req.get("night") if isinstance(req.get("night"), dict) else {},
+    }
     label = home.get("data_label")
 
     # Safety first (ENGINE_SPEC §5, §9): refused/blocked rooms are never fitted.
@@ -116,7 +133,7 @@ def _assemble(req: dict, cfg: dict) -> dict:
         rs = readings.get(rid)
         rs_list = rs if isinstance(rs, list) else []
         try:
-            rooms_out.append(_evaluate_room(room, rs_list, outdoor_history, cfg))
+            rooms_out.append(_evaluate_room(room, rs_list, outdoor_history, cfg, ctx))
         except Exception:  # one bad room must not wipe the others
             out = _room_base(room)
             out["state_message"] = "Prediction unavailable for this room."
