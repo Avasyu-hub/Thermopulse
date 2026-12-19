@@ -1,0 +1,189 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: THERMOPULSE backend - DynamoDB, HTTP API, nightly run, SNS alert (M2)
+
+Parameters:
+  CaregiverEmail:
+    Type: String
+    Description: Email that receives the alerts (must click the confirmation email once)
+  TpToken:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    Description: Shared secret for write routes (sent by clients as the x-tp-token header)
+  AmplifyUrl:
+    Type: String
+    Default: https://main.example.amplifyapp.com
+    AllowedPattern: '^https?://[^/]+$'
+    Description: Amplify dashboard URL, no trailing slash (CORS + the link inside alert emails)
+  AlertHomeIds:
+    Type: CommaDelimitedList
+    Default: home_demo_real,home_test
+    Description: Homes whose alerts reach the caregiver email (SNS filter policy, CONTRACT section 8)
+  BedrockModelId:
+    Type: String
+    Default: none
+    Description: Bedrock model id for the Strands explainer (ask M4 which one; leave 'none' until then)
+  BedrockRegion:
+    Type: String
+    Default: ap-south-1
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    MemorySize: 512
+    Environment:
+      Variables:
+        TABLE_HOMES: !Ref HomesTable
+        TABLE_READINGS: !Ref ReadingsTable
+        TABLE_RESULTS: !Ref ResultsTable
+        TP_TOKEN: !Ref TpToken
+        TP_SNS_TOPIC_ARN: !Ref AlertTopic
+        TP_AMPLIFY_URL: !Ref AmplifyUrl
+        TP_BEDROCK_MODEL_ID: !Ref BedrockModelId
+        TP_BEDROCK_REGION: !Ref BedrockRegion
+
+Resources:
+  # ---- DynamoDB (CONTRACT section 3), on-demand ----
+  HomesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: tp_homes
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: home_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: home_id, KeyType: HASH}
+
+  ReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: tp_readings
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: room_key, AttributeType: S}
+        - {AttributeName: ts, AttributeType: S}
+      KeySchema:
+        - {AttributeName: room_key, KeyType: HASH}
+        - {AttributeName: ts, KeyType: RANGE}
+
+  ResultsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: tp_results
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: home_id, AttributeType: S}
+        - {AttributeName: run_ts, AttributeType: S}
+      KeySchema:
+        - {AttributeName: home_id, KeyType: HASH}
+        - {AttributeName: run_ts, KeyType: RANGE}
+
+  # ---- SNS (CONTRACT section 8): email only ----
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: thermopulse-alerts
+
+  CaregiverSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref CaregiverEmail
+      FilterPolicy:
+        home_id: !Ref AlertHomeIds
+
+  # ---- HTTP API ----
+  ThermoApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - http://localhost:5173
+          - !Ref AmplifyUrl
+        AllowHeaders: [content-type, x-tp-token]
+        AllowMethods: [GET, POST, OPTIONS]
+        MaxAge: 600
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: thermopulse-api
+      CodeUri: ../backend/
+      Handler: api.handler.lambda_handler
+      Timeout: 29   # API Gateway HTTP APIs cut off at 30 s
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref HomesTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ReadingsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ResultsTable}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt AlertTopic.TopicName}
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/*
+                - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*
+      Events:
+        Health:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: /health, Method: GET}
+        PostHome:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: /homes, Method: POST}
+        ListHomes:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: /homes, Method: GET}
+        GetHome:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: '/homes/{home_id}', Method: GET}
+        PostReadings:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: /readings, Method: POST}
+        GetReadings:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: '/homes/{home_id}/readings', Method: GET}
+        RunHome:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: '/homes/{home_id}/run', Method: POST}
+        Latest:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ThermoApi, Path: '/homes/{home_id}/latest', Method: GET}
+
+  # ---- Nightly run, 19:00 IST ----
+  NightlyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: thermopulse-nightly
+      CodeUri: ../backend/
+      Handler: nightly.handler.lambda_handler
+      Timeout: 300
+      MemorySize: 1024
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref HomesTable}
+        - DynamoDBReadPolicy: {TableName: !Ref ReadingsTable}
+        - DynamoDBWritePolicy: {TableName: !Ref ResultsTable}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt AlertTopic.TopicName}
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/*
+                - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*
+      Events:
+        EveryEvening:
+          Type: ScheduleV2   # EventBridge Scheduler
+          Properties:
+            ScheduleExpression: cron(0 19 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            Description: THERMOPULSE nightly run, 19:00 IST
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for VITE_API_URL (give this to Aheli and Sejal)
+    Value: !Sub https://${ThermoApi}.execute-api.${AWS::Region}.amazonaws.com
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+  NightlyFunctionName:
+    Value: !Ref NightlyFunction

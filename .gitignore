@@ -29,3 +29,12 @@ Thumbs.db
 
 # Large or private raw logs (commit the cleaned CSV in data/real/ instead)
 data/raw/
+
+# add these lines to the repo's .gitignore
+.aws-sam/
+samconfig.toml
+backend/thermopulse_engine/
+backend/explainer/
+backend/data_mock/
+__pycache__/
+
