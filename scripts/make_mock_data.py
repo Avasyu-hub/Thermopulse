@@ -332,8 +332,8 @@ def main() -> None:
     for hid, spec in HOMES.items():
         home = build_home(hid, spec)
         readings = make_readings(spec)
-        (OUT / f"home_{hid}.json").write_text(json.dumps(home, indent=2))
-        with open(OUT / f"readings_{hid}.csv", "w", newline="") as f:
+        (OUT / f"home_{hid}.json").write_text(json.dumps(home, indent=2), encoding="utf-8")
+        with open(OUT / f"readings_{hid}.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f); w.writerow(["ts", "room_id", "temp_c", "rh_pct", "heater_on"])
             for rid, rs in readings.items():
                 for x in rs:
@@ -344,14 +344,14 @@ def main() -> None:
                    "outdoor_history": hourly(spec["city"], LOG_START - timedelta(hours=1), NOW),
                    "forecast": hourly(spec["city"], NOW, NIGHT_END),
                    "night": {"start": iso(NOW), "end": iso(NIGHT_END)}, "config_overrides": {}}
-        (OUT / f"request_{hid}.json").write_text(json.dumps(request, indent=1))
+        (OUT / f"request_{hid}.json").write_text(json.dumps(request, indent=1), encoding="utf-8")
         decision = mock_decision(hid, spec, home, readings)
-        (OUT / f"decision_{hid}.json").write_text(json.dumps(decision, indent=1, ensure_ascii=False))
+        (OUT / f"decision_{hid}.json").write_text(json.dumps(decision, indent=1, ensure_ascii=False), encoding="utf-8")
         index.append({"home_id": hid, "display_name": home["display_name"], "is_demo": True, "data_label": "simulated"})
         states = ", ".join(f"{r['room_id']}={r['state']}" for r in decision["rooms"])
         mins = ", ".join(f"{r['room_id']} min {r['tonight']['min_c']} °C" for r in decision["rooms"] if r["tonight"])
         print(f"{hid}: safety={decision['safety']['status']} | {states} | {mins} | alert={decision['alert']['level']}")
-    (OUT / "homes.json").write_text(json.dumps(index, indent=2))
+    (OUT / "homes.json").write_text(json.dumps(index, indent=2), encoding="utf-8")
     print(f"wrote {OUT}")
 
 

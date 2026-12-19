@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thermopulse-engine"
+version = "0.1.0"
+description = "THERMOPULSE engine: one-zone room cooling model, validation, night simulation and fix ranking"
+requires-python = ">=3.12"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+test = ["pytest", "jsonschema"]
+
+[tool.setuptools]
+packages = ["thermopulse_engine"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
