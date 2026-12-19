@@ -33,9 +33,13 @@ export default function App() {
   useEffect(() => {
     listHomes()
       .then((list) => {
-        setHomes(list);
+        // Alphabetical, so the list order is stable (DynamoDB returns homes in no particular order).
+        const sorted = [...list].sort((a, b) =>
+          (a.display_name ?? a.home_id).localeCompare(b.display_name ?? b.home_id),
+        );
+        setHomes(sorted);
         const fromUrl = homeFromUrl();
-        const pick = list.find((h) => h.home_id === fromUrl) ?? list[0];
+        const pick = sorted.find((h) => h.home_id === fromUrl) ?? sorted[0];
         setHomeId(pick ? pick.home_id : null);
         if (!pick) setLoading(false);
       })
