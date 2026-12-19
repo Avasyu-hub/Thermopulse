@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .config import load_config
-from .timeutil import interp_series, to_epoch_h
+from .timeutil import OUTDOOR_EDGE_HOLD_H, interp_series, to_epoch_h
 
 
 def simulate(t0_temp, dt_h, tout, heater, k, g) -> np.ndarray:
@@ -186,7 +186,7 @@ def align(readings: list[dict], outdoor_history: list[dict]):
     t_h = np.array([r[0] for r in rows], dtype=float)
     temps = np.array([r[2] for r in rows], dtype=float)
     heater = np.array([r[3] for r in rows], dtype=float)
-    tout = interp_series(outdoor_history, ts)
+    tout = interp_series(outdoor_history, ts, hold_h=OUTDOOR_EDGE_HOLD_H)
     dt_h = np.diff(t_h)
     return ts, temps, tout, heater, dt_h
 

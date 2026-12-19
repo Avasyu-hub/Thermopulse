@@ -30,7 +30,7 @@ def test_contract(data_mock, schema, name):
     d = run(_req(data_mock, name))
     jsonschema.validate(d, schema)
     json.dumps(d, allow_nan=False)  # plain JSON: no numpy types, no NaN
-    assert d["engine_version"] == "0.1.0"
+    assert d["engine_version"] == "0.1.1"
     assert d["trace"]["limitations"][-1] == "Cannot detect carbon monoxide."
     for room in d["rooms"]:
         if room["state"] != "planning_permitted":
