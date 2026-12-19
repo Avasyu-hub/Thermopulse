@@ -39,7 +39,7 @@ def _engine_version(mod):
         for attr in ("ENGINE_VERSION", "VERSION", "__version__"):
             if hasattr(m, attr):
                 return str(getattr(m, attr))
-    return "0.1.1"
+    return "0.1.0"
 
 
 def _stub_run(request):
@@ -160,17 +160,110 @@ def publish_alert(home_id, decision, message):
     return resp.get("MessageId")
 
 
+# ---- demo fixtures ------------------------------------------------------
+# Demo homes (is_demo = true) can run from a stored request_<home_id>.json so they do not
+# depend on live weather or on 48-hour-old readings. Real homes always run live.
+
+MIN_LIVE_READINGS = 24           # a real-labelled demo home goes live once it has this many real readings
+EXCLUDED_LIVE_SOURCES = {"simulated"}
+FIXTURE_NOTE = "Demo home: stored readings and weather from a fixture, dates shifted to today."
+FIXTURE_REAL_NOTE = "This home's real log is not uploaded yet: the numbers come from mock data."
+
+
+def _fixture_path(home_id):
+    if not re.fullmatch(r"[a-z0-9_]+", home_id or ""):
+        return None
+    here = os.path.dirname(os.path.abspath(__file__))
+    name = f"request_{home_id}.json"
+    for path in (os.path.join(here, "..", "data_mock", name),
+                 os.path.join(here, "..", "..", "data-mock", name)):
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def _load_fixture(home_id):
+    path = _fixture_path(home_id)
+    if not path:
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _shift_iso(value, delta):
+    return timeutil.iso(timeutil.parse_ts(value) + delta)
+
+
+def shift_request_to_today(req, now):
+    """Moves every timestamp by a whole number of days so the fixture's 'now' falls on today's date (IST).
+    Clock times are kept (a 19:00 run stays a 19:00 run). Returns req unchanged if it is already today."""
+    days = (now.date() - timeutil.parse_ts(req["now"]).date()).days
+    if days == 0:
+        return req
+    delta = timedelta(days=days)
+
+    def pts(rows, **extra):
+        return [dict(r, ts=_shift_iso(r["ts"], delta)) for r in rows]
+
+    out = dict(req)
+    out["now"] = _shift_iso(req["now"], delta)
+    out["readings"] = {room: pts(rows) for room, rows in req.get("readings", {}).items()}
+    out["outdoor_history"] = pts(req.get("outdoor_history", []))
+    out["forecast"] = pts(req.get("forecast", []))
+    night = req.get("night") or {}
+    out["night"] = {k: _shift_iso(v, delta) for k, v in night.items()}
+    return out
+
+
+def _fixture_request(fixture, home, now, overrides):
+    req = dict(shift_request_to_today(fixture, now))
+    req["home"] = home  # the stored home config is the source of truth
+    req["readings"] = dict(req.get("readings", {}))
+    for room in home["rooms"]:
+        req["readings"].setdefault(room["room_id"], [])
+    if overrides:
+        req["config_overrides"] = overrides
+    return req
+
+
+def _mark_fixture_decision(decision, home):
+    """Make it visible, inside the Decision itself, that this run used stored demo data."""
+    trace = decision.get("trace")
+    notes = [FIXTURE_NOTE]
+    if home.get("data_label") == "real":
+        decision["data_label"] = "simulated"  # mock data must never be shown as real
+        notes.append(FIXTURE_REAL_NOTE)
+    if isinstance(trace, dict):
+        trace["forecast_source"] = "demo_fixture"
+        lims = trace.get("limitations")
+        if isinstance(lims, list):
+            lims.extend(n for n in notes if n not in lims)
+
+
+def _live_readings(home, now):
+    """Last 48 h per room from DynamoDB. For real-labelled homes, simulated rows are dropped."""
+    since = timeutil.iso(now - timedelta(hours=request_builder.READINGS_WINDOW_H))
+    drop_simulated = home.get("data_label") == "real"
+    out = {}
+    for room in home["rooms"]:
+        rows = ddb.get_readings(home["home_id"], room["room_id"], since)
+        if drop_simulated:
+            rows = [r for r in rows if r.get("source") not in EXCLUDED_LIVE_SOURCES]
+        out[room["room_id"]] = rows
+    return out
+
+
 # ---- the run ------------------------------------------------------------
 
-def _log_line(home_id, decision):
+def _log_line(home_id, decision, input_source):
     rooms = decision.get("rooms") or []
     mins = [r["tonight"]["min_c"] for r in rooms if r.get("tonight") and r["tonight"].get("min_c") is not None]
     log.info(
-        "run home=%s rooms=%d states=%s min_c=%s alert=%s engine=%s",
+        "run home=%s rooms=%d states=%s min_c=%s alert=%s engine=%s input=%s",
         home_id, len(rooms), ",".join(r.get("state", "?") for r in rooms),
         f"{min(mins):.1f}" if mins else "-",
         (decision.get("alert") or {}).get("level", "none"),
-        decision.get("engine_source", "engine"),
+        decision.get("engine_source", "engine"), input_source,
     )
 
 
@@ -181,16 +274,33 @@ def run_home(home_id, explain=False, send_alert=False, now=None, overrides=None)
     if not home:
         raise HomeNotFound(f"Unknown home_id: {home_id}")
 
-    since = timeutil.iso(now - timedelta(hours=request_builder.READINGS_WINDOW_H))
-    readings = {r["room_id"]: ddb.get_readings(home_id, r["room_id"], since) for r in home["rooms"]}
+    fixture = _load_fixture(home_id) if home.get("is_demo") else None
+    if home.get("is_demo") and fixture is None:
+        log.warning("home=%s is_demo but has no fixture - running live", home_id)
 
-    try:
-        weather = openmeteo.fetch(home["lat"], home["lon"], now)
-    except openmeteo.OpenMeteoError as exc:
-        raise WeatherUnavailable(str(exc)) from exc
+    readings, use_fixture = None, False
+    if fixture is not None:
+        if home.get("data_label") == "real":
+            readings = _live_readings(home, now)
+            best = max((len(rows) for rows in readings.values()), default=0)
+            use_fixture = best < MIN_LIVE_READINGS  # not enough real readings yet
+        else:
+            use_fixture = True
 
-    request = request_builder.build_engine_request(home, readings, weather, now, overrides)
+    if use_fixture:
+        request = _fixture_request(fixture, home, now, overrides)
+    else:
+        if readings is None:
+            readings = _live_readings(home, now)
+        try:
+            weather = openmeteo.fetch(home["lat"], home["lon"], now)
+        except openmeteo.OpenMeteoError as exc:
+            raise WeatherUnavailable(str(exc)) from exc
+        request = request_builder.build_engine_request(home, readings, weather, now, overrides)
+
     decision = get_engine()["run"](request)
+    if use_fixture:
+        _mark_fixture_decision(decision, home)
 
     alert = decision.get("alert") or {}
     will_send = bool(send_alert and alert.get("send"))
@@ -198,12 +308,12 @@ def run_home(home_id, explain=False, send_alert=False, now=None, overrides=None)
 
     item = dict(decision)
     item.setdefault("home_id", home_id)
-    item.setdefault("run_ts", timeutil.iso(now))
+    item.setdefault("run_ts", request["now"])
     if message:
         item["message"] = message
     ddb.put_result(item)
 
     if will_send:
         publish_alert(home_id, decision, message)
-    _log_line(home_id, decision)
+    _log_line(home_id, decision, "demo_fixture" if use_fixture else "live")
     return item
