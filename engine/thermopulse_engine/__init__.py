@@ -1,7 +1,7 @@
 """THERMOPULSE engine: EngineRequest -> Decision (docs/CONTRACT.md §4–5).
 
-Orchestration follows docs/ENGINE_SPEC.md §9. Safety (S1–S5) runs first; fixes are
-a stub until M1.8 lands.
+Orchestration follows docs/ENGINE_SPEC.md §9: safety (S1–S5) first, then per room data
+checks, validation and tonight, then fixes (S6) once every room's model is known.
 """
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import re
 
 from .checks import CheckFailure, data_checks
 from .config import ENGINE_VERSION, load_config
+from .fixes import considered_ids, plan_room, rank_fixes
 from .model import FitResult, fit, simulate
 from .night import simulate_night
 from .safety import SafetyResult, evaluate_safety
@@ -101,12 +102,45 @@ def _evaluate_room(room: dict, readings: list[dict], outdoor_history: list[dict]
         return out
 
     # Passed checks, validation and tonight -> planning_permitted (ENGINE_SPEC §9).
-    # TODO(M1.8): fill `fixes` (fixes.py); until then it stays None, which the full
-    # schema rejects for this state (see test_skeleton.py).
+    # Fixes are filled later, once every room's model is known (move_to needs them).
     out["state"] = "planning_permitted"
     out["state_message"] = PERMITTED_MESSAGE
     out["tonight"] = tonight
+    out["fixes"] = []
+    ctx["fits"][out["room_id"]] = (room, val.model, readings)
     return out
+
+
+def _add_fixes(rooms_in: list[dict], rooms_out: list[dict], outdoor_history: list[dict],
+               safety: SafetyResult, cfg: dict, ctx: dict) -> tuple[list[str], list[dict]]:
+    """Fill `fixes` for every planning_permitted room (ENGINE_SPEC §7, S6)."""
+    plans = {}
+    for rid, (room, fit_res, rs) in ctx["fits"].items():
+        try:
+            plan = plan_room(room, fit_res, rs, outdoor_history, ctx["forecast"], ctx["night"], cfg)
+        except Exception:
+            plan = None
+        if plan is not None:
+            plans[rid] = plan
+    all_ids = [str(r.get("room_id") or "unknown") for r in rooms_in]
+    considered, rejected = [], []
+    for out in rooms_out:
+        rid = out["room_id"]
+        if out["state"] != "planning_permitted":
+            continue
+        for fid in considered_ids(rid, all_ids):
+            if fid not in considered:
+                considered.append(fid)
+        if rid not in plans:
+            continue  # keeps fixes = []
+        try:
+            fixes, rej = rank_fixes(rid, plans, rooms_in, ctx["home"], safety, ctx["night"],
+                                    ctx["forecast"], cfg)
+        except Exception:
+            continue
+        out["fixes"] = fixes
+        rejected.extend(rej)
+    return considered, rejected
 
 
 def _assemble(req: dict, cfg: dict) -> dict:
@@ -119,6 +153,7 @@ def _assemble(req: dict, cfg: dict) -> dict:
         "home": home,
         "forecast": req.get("forecast") if isinstance(req.get("forecast"), list) else [],
         "night": req.get("night") if isinstance(req.get("night"), dict) else {},
+        "fits": {},
     }
     label = home.get("data_label")
 
@@ -139,6 +174,8 @@ def _assemble(req: dict, cfg: dict) -> dict:
             out["state_message"] = "Prediction unavailable for this room."
             rooms_out.append(out)
 
+    considered, rejected = _add_fixes(rooms_in, rooms_out, outdoor_history, safety, cfg, ctx)
+
     decision = {
         "engine_version": ENGINE_VERSION,
         "home_id": _home_id(home),
@@ -156,8 +193,8 @@ def _assemble(req: dict, cfg: dict) -> dict:
             },
             "forecast_source": str(req.get("forecast_source") or "open-meteo"),
             "rules_fired": [dict(r) for r in safety.rules_fired],
-            "fixes_considered": [],
-            "fixes_rejected": [],
+            "fixes_considered": considered,
+            "fixes_rejected": rejected,
             "thresholds": {
                 "min_readings": cfg["MIN_READINGS"],
                 "min_span_h": cfg["MIN_SPAN_H"],

@@ -45,10 +45,6 @@ def test_run_returns_all_top_level_keys(data_mock, name):
     except ImportError:
         return
     schema = json.loads((data_mock.parent / "docs" / "decision.schema.json").read_text(encoding="utf-8"))
-    # TODO(M1.8): remove once fixes.py fills fixes. Until then a planning_permitted room
-    # may carry fixes = null; everything else (including tonight) is checked.
-    then = schema["$defs"]["room"]["allOf"][0]["then"]["properties"]
-    then["fixes"] = {"type": ["array", "null"]}
     jsonschema.validate(d, schema)
 
 
