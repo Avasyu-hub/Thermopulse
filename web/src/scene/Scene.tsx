@@ -1,14 +1,10 @@
-// The flat cutaway: one drawing for day and night (night = same drawing, darker lighting + lamps).
-// Every number in the overlays comes from the Decision / Home JSON. The drawing itself shows no data
-// except colour: each room is tinted by its state from the engine.
+// The illustrated flat cutaway: matched pixel-aligned day & night artwork with live engine overlays.
+// Every number, time, pill, cost and recommendation comes strictly from Decision / Home JSON.
+// Never computes, invents, or hard-codes a temperature or fix effect.
 
 import type { ReactNode } from "react";
 import { fmtC, hhmm, inr } from "../format";
 import type { Decision, Fix, Home, HeaterType, RoomResult } from "../types";
-import {
-  ANCHORS, DIVIDER_H, DIVIDER_X, DOORWAY, VIEW_H, VIEW_W, WALL_H,
-  boxFaces, iso, pct, pts, shade, type P3,
-} from "./geom";
 
 type Slot = "bedroom" | "inner";
 
@@ -20,8 +16,6 @@ interface Props {
   onSelect: (roomId: string) => void;
   onWhy: (roomId: string) => void;
 }
-
-// ---------- tint: a display class picked from the engine's state, never a new number ----------
 
 export type Tint = "cold" | "cool" | "warm" | "refused" | "blocked" | "check" | "none";
 
@@ -44,263 +38,171 @@ function tintOf(room: RoomResult | undefined, alertLevel: number, blocked: boole
   }
 }
 
-// ---------- small drawing helpers ----------
+// ViewBox matches the 1344x756 (16:9) aligned day/night artwork directly (x: 0..1000, y: 0..562.5)
+const VW = 1000;
+const VH = 562.5;
+const px = (xPct: number) => (xPct / 100) * VW;
+const py = (yPct: number) => (yPct / 100) * VH;
 
-function Box({ b, color, stroke = true }: { b: [number, number, number, number, number, number]; color: string; stroke?: boolean }) {
-  const f = boxFaces(...b);
-  const s = stroke ? shade(color, 0.62) : "none";
+// Exact anchor coordinates aligned on cutaway-day.jpg / cutaway-night.jpg
+const P = {
+  // Room card leader target dots on walls
+  bedWallDot: [37.2, 27.5] as [number, number],
+  innerWallDot: [73.5, 35.5] as [number, number],
+  // Fix tag anchor targets
+  windowTagRight: [17.8, 43.2] as [number, number],
+  windowDot: [29.4, 43.2] as [number, number],
+  doorTagTop: [73.5, 79.0] as [number, number],
+  doorDot: [52.8, 57.2] as [number, number],
+  // Heater & sensor markers
+  heaterDot: [31.0, 58.0] as [number, number],
+  sensorDot: [50.8, 33.0] as [number, number],
+  innerSensorDot: [69.0, 38.0] as [number, number],
+  // Room floor polygons for safety/missing-data tints
+  bedroomFloor: "200,382 396,482 544,385 450,295 256,374",
+  innerFloor: "574,364 676,412 808,334 694,282 574,344",
+};
+
+function HeaterHazardOverlay({ type }: { type: HeaterType }) {
+  if (type === "none" || type === "electric") return null;
+  const cx = px(P.heaterDot[0]);
+  const cy = py(P.heaterDot[1]);
+  const isCharcoal = type === "charcoal";
   return (
-    <g strokeWidth={0.8} strokeLinejoin="round">
-      <polygon points={f.left} fill={shade(color, 0.86)} stroke={s} />
-      <polygon points={f.right} fill={shade(color, 0.7)} stroke={s} />
-      <polygon points={f.top} fill={color} stroke={s} />
+    <g pointerEvents="none" className="hazard-overlay">
+      <circle
+        cx={cx}
+        cy={cy}
+        r={24}
+        fill={isCharcoal ? "rgba(232, 64, 52, 0.34)" : "rgba(234, 160, 28, 0.30)"}
+        className="hazard-pulse"
+      />
+      <circle
+        cx={cx}
+        cy={cy}
+        r={14}
+        fill={isCharcoal ? "#d93b32" : "#d98c16"}
+        stroke="#fff"
+        strokeWidth={2}
+      />
+      <path d={`M${cx} ${cy - 7} L${cx + 6.5} ${cy + 5} L${cx - 6.5} ${cy + 5} Z`} fill="#fff" />
+      <rect
+        x={cx - 0.9}
+        y={cy - 2.5}
+        width={1.8}
+        height={4.2}
+        rx={0.9}
+        fill={isCharcoal ? "#d93b32" : "#d98c16"}
+      />
+      <circle cx={cx} cy={cy + 3.4} r={1} fill={isCharcoal ? "#d93b32" : "#d98c16"} />
     </g>
   );
 }
 
-function Poly({ p, cls, fill, stroke, sw }: { p: P3[]; cls?: string; fill?: string; stroke?: string; sw?: number }) {
-  return <polygon points={pts(p)} className={cls} fill={fill} stroke={stroke} strokeWidth={sw} />;
-}
-
-function Line3({ a, b, stroke, sw = 1, cls }: { a: P3; b: P3; stroke?: string; sw?: number; cls?: string }) {
-  const [x1, y1] = iso(a);
-  const [x2, y2] = iso(b);
-  return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={stroke} strokeWidth={sw} className={cls} />;
-}
-
-function curve(a: P3, m: P3, b: P3): string {
-  const [x1, y1] = iso(a), [mx, my] = iso(m), [x2, y2] = iso(b);
-  return `M${x1},${y1} Q${mx},${my} ${x2},${y2}`;
-}
-
-// ---------- furniture ----------
-
-function Heater({ type, at }: { type: HeaterType; at: [number, number] }) {
-  const [x, y] = at;
-  if (type === "none") return null;
-  if (type === "electric") {
-    // oil-filled radiator with fins
-    return (
-      <g>
-        <Box b={[x, y, 0.12, x + 0.5, y + 0.7, 1.1]} color="#eef0f2" />
-        {[0.12, 0.24, 0.36, 0.48, 0.6].map((d) => (
-          <Line3 key={d} a={[x, y + d, 0.2]} b={[x, y + d, 1.0]} stroke="#b9c0c8" />
-        ))}
-      </g>
-    );
-  }
-  if (type === "charcoal") {
-    // angithi: metal bucket with glowing coals
-    return (
-      <g>
-        <Box b={[x + 0.05, y + 0.05, 0, x + 0.5, y + 0.6, 0.7]} color="#4a4f57" />
-        <Poly p={[[x + 0.1, y + 0.1, 0.71], [x + 0.45, y + 0.1, 0.71], [x + 0.45, y + 0.55, 0.71], [x + 0.1, y + 0.55, 0.71]]} fill="#ff6a2b" />
-        <circle cx={iso([x + 0.28, y + 0.32, 0.72])[0]} cy={iso([x + 0.28, y + 0.32, 0.72])[1]} r={9} className="coal-glow" />
-      </g>
-    );
-  }
-  // gas / kerosene / wood / unknown: fuel heater with a flame panel
+function SensorPing({ at }: { at: [number, number] }) {
+  const cx = px(at[0]);
+  const cy = py(at[1]);
   return (
-    <g>
-      <Box b={[x, y, 0, x + 0.55, y + 0.7, 1.3]} color="#b9c0c8" />
-      <Poly p={[[x + 0.08, y + 0.7, 0.25], [x + 0.47, y + 0.7, 0.25], [x + 0.47, y + 0.7, 0.75], [x + 0.08, y + 0.7, 0.75]]} fill="#ff8a3d" />
+    <g pointerEvents="none">
+      <circle cx={cx} cy={cy} r={16} className="sensor-ping" />
+      <rect
+        x={cx - 6.5}
+        y={cy - 8.5}
+        width={13}
+        height={17}
+        rx={3}
+        fill="#fff"
+        stroke="#d99416"
+        strokeWidth={1.6}
+      />
+      <circle cx={cx} cy={cy - 2.5} r={2.2} fill="#e09a16" />
     </g>
   );
 }
 
-function Sensor({ at, warn }: { at: P3; warn: boolean }) {
-  const [sx, sy] = iso(at);
-  return (
-    <g>
-      <rect x={sx - 7} y={sy - 9} width={14} height={18} rx={3} fill="#ffffff" stroke="#9aa4b2" />
-      <circle cx={sx} cy={sy - 3} r={2.2} fill={warn ? "#e0a100" : "#2fa35a"} />
-      {warn && <circle cx={sx} cy={sy} r={14} className="sensor-ping" />}
-    </g>
-  );
+interface FixTagProps {
+  fix: Fix;
+  style: React.CSSProperties;
+  anchor: "left" | "top" | "center";
+  highlight?: boolean;
 }
 
-function Room3D({ home }: { home: Home }) {
-  const H = WALL_H;
-  const heaterL = (home.rooms[0]?.heater?.type ?? "none") as HeaterType;
-  const heaterR = (home.rooms[1]?.heater?.type ?? "none") as HeaterType;
-  const floorLines = [1, 2, 3, 4, 5, 6, 7];
-
+function FixTag({ fix, style, anchor, highlight = false }: FixTagProps) {
   return (
-    <g>
-      {/* floor slab + floor */}
-      <Poly p={[[0, 8, 0], [10, 8, 0], [10, 8, -0.35], [0, 8, -0.35]]} cls="slab-l" />
-      <Poly p={[[10, 0, 0], [10, 8, 0], [10, 8, -0.35], [10, 0, -0.35]]} cls="slab-r" />
-      <Poly p={[[0, 0, 0], [10, 0, 0], [10, 8, 0], [0, 8, 0]]} cls="floor" />
-      {floorLines.map((y) => (
-        <Line3 key={y} a={[0, y, 0]} b={[10, y, 0]} cls="plank" />
-      ))}
-
-      {/* back walls */}
-      <Poly p={[[0, 0, 0], [0, 8, 0], [0, 8, H], [0, 0, H]]} cls="wall-left" />
-      <Poly p={[[0, 0, 0], [10, 0, 0], [10, 0, H], [0, 0, H]]} cls="wall-back" />
-      <Poly p={[[0, 0, 0], [0, 8, 0], [0, 8, 0.25], [0, 0, 0.25]]} cls="skirting" />
-      <Poly p={[[0, 0, 0], [10, 0, 0], [10, 0, 0.25], [0, 0, 0.25]]} cls="skirting" />
-      {/* wall caps and cut ends */}
-      <Poly p={[[-0.25, -0.25, H], [10, -0.25, H], [10, 0, H], [0, 0, H], [0, 8, H], [-0.25, 8, H]]} cls="wall-cap" />
-      <Poly p={[[-0.25, 8, 0], [0, 8, 0], [0, 8, H], [-0.25, 8, H]]} cls="wall-cut" />
-      <Poly p={[[10, -0.25, 0], [10, 0, 0], [10, 0, H], [10, -0.25, H]]} cls="wall-cut" />
-
-      {/* ----- bedroom (left) ----- */}
-      {/* window on the left wall */}
-      <Poly p={[[0, 1.8, 1.5], [0, 3.6, 1.5], [0, 3.6, 3.5], [0, 1.8, 3.5]]} fill="#f7f7f5" stroke="#c9ced6" />
-      <Poly p={[[0, 1.92, 1.62], [0, 3.48, 1.62], [0, 3.48, 3.38], [0, 1.92, 3.38]]} cls="sky" />
-      <Line3 a={[0, 2.7, 1.62]} b={[0, 2.7, 3.38]} stroke="#f7f7f5" sw={3} />
-      <Line3 a={[0, 1.92, 2.5]} b={[0, 3.48, 2.5]} stroke="#f7f7f5" sw={3} />
-      <Poly p={[[0.04, 1.35, 1.2], [0.04, 1.85, 1.2], [0.04, 1.85, 3.8], [0.04, 1.35, 3.8]]} fill="#d6b27a" />
-      <Poly p={[[0.04, 3.55, 1.2], [0.04, 4.05, 1.2], [0.04, 4.05, 3.8], [0.04, 3.55, 3.8]]} fill="#d6b27a" />
-      <Line3 a={[0.06, 1.2, 3.85]} b={[0.06, 4.2, 3.85]} stroke="#8a6a44" sw={2.5} />
-
-      {/* outside door on the back wall + gap under it */}
-      <Poly p={[[4.2, 0, 0], [5.4, 0, 0], [5.4, 0, 3.3], [4.2, 0, 3.3]]} fill="#9a6b45" stroke="#6e4a2e" />
-      <Poly p={[[4.35, 0, 1.8], [5.25, 0, 1.8], [5.25, 0, 3.1], [4.35, 0, 3.1]]} fill="none" stroke="#7b5536" />
-      <Poly p={[[4.35, 0, 0.3], [5.25, 0, 0.3], [5.25, 0, 1.6], [4.35, 0, 1.6]]} fill="none" stroke="#7b5536" />
-      <circle cx={iso([5.2, 0, 1.6])[0]} cy={iso([5.2, 0, 1.6])[1]} r={3} fill="#d8c07a" />
-      <Poly p={[[4.2, 0, 0], [5.4, 0, 0], [5.4, 0, 0.07], [4.2, 0, 0.07]]} fill="#2b2f36" />
-
-      {/* clock above the door, family photo above the bed */}
-      <g>
-        <circle cx={iso([4.8, 0, 3.9])[0]} cy={iso([4.8, 0, 3.9])[1]} r={14} fill="#fbfaf6" stroke="#6e4a2e" strokeWidth={2.5} />
-        <line x1={iso([4.8, 0, 3.9])[0]} y1={iso([4.8, 0, 3.9])[1]} x2={iso([4.8, 0, 3.9])[0]} y2={iso([4.8, 0, 3.9])[1] - 9} stroke="#333" strokeWidth={1.8} />
-        <line x1={iso([4.8, 0, 3.9])[0]} y1={iso([4.8, 0, 3.9])[1]} x2={iso([4.8, 0, 3.9])[0] + 6} y2={iso([4.8, 0, 3.9])[1] + 2} stroke="#333" strokeWidth={1.8} />
-      </g>
-      <Poly p={[[1.8, 0, 2.5], [2.8, 0, 2.5], [2.8, 0, 3.35], [1.8, 0, 3.35]]} fill="#6e4a2e" />
-      <Poly p={[[1.9, 0, 2.6], [2.7, 0, 2.6], [2.7, 0, 3.25], [1.9, 0, 3.25]]} fill="#e9d9b8" />
-      <circle cx={iso([2.15, 0, 2.95])[0]} cy={iso([2.15, 0, 2.95])[1]} r={4} fill="#a07650" />
-      <circle cx={iso([2.45, 0, 2.95])[0]} cy={iso([2.45, 0, 2.95])[1]} r={4} fill="#7d5a3c" />
-
-      <Heater type={heaterL} at={[0.15, 0.3]} />
-
-      {/* bed: headboard, frame, mattress, pillow, quilt with Dadi asleep */}
-      <Box b={[1.0, 0.0, 0, 3.6, 0.25, 2.0]} color="#9a6b45" />
-      <Box b={[1.0, 0.25, 0, 3.6, 4.6, 0.6]} color="#9a6b45" />
-      <Box b={[1.1, 0.3, 0.6, 3.5, 4.5, 0.95]} color="#f3efe8" />
-      <Box b={[1.4, 0.45, 0.95, 3.2, 1.3, 1.22]} color="#ffffff" />
-      <g>
-        {(() => {
-          const [hx, hy] = iso([2.3, 0.95, 1.45]);
-          return (
-            <>
-              <ellipse cx={hx} cy={hy} rx={11} ry={12} fill="#d9a982" />
-              <path d={`M${hx - 11},${hy - 2} Q${hx},${hy - 18} ${hx + 11},${hy - 2} Q${hx},${hy - 9} ${hx - 11},${hy - 2}`} fill="#c9c9cf" />
-            </>
-          );
-        })()}
-      </g>
-      <Box b={[1.15, 1.35, 0.95, 3.45, 4.52, 1.12]} color="#e9a49c" />
-      <Box b={[1.55, 1.4, 1.12, 3.05, 3.5, 1.3]} color="#eaa9a1" stroke={false} />
-      {/* floral pattern dots on the quilt */}
-      {[[1.5, 2.0], [2.2, 2.6], [2.9, 1.9], [1.8, 3.4], [2.6, 3.9], [3.2, 3.2], [1.4, 4.2], [2.9, 4.3]].map(([qx, qy], i) => {
-        const [cx, cy] = iso([qx, qy, qx > 1.55 && qx < 3.05 && qy < 3.5 ? 1.31 : 1.13]);
-        return <circle key={i} cx={cx} cy={cy} r={3.2} fill={i % 2 ? "#c75b6a" : "#7da36b"} opacity={0.85} />;
-      })}
-
-      {/* steel almirah against the left wall */}
-      <Box b={[0.0, 4.9, 0, 1.0, 6.7, 3.6]} color="#8d9ea6" />
-      <Line3 a={[0.5, 6.7, 0.15]} b={[0.5, 6.7, 3.45]} stroke="#5f6f77" />
-      <Line3 a={[0.38, 6.7, 1.7]} b={[0.38, 6.7, 2.0]} stroke="#3f4b52" sw={2} />
-      <Line3 a={[0.62, 6.7, 1.7]} b={[0.62, 6.7, 2.0]} stroke="#3f4b52" sw={2} />
-
-      {/* floor mat beside the bed */}
-      <Poly p={[[3.9, 2.6, 0.02], [5.0, 2.6, 0.02], [5.0, 3.5, 0.02], [3.9, 3.5, 0.02]]} fill="#b5874f" stroke="#8f6a3c" />
-
-      {/* ----- divider wall, cut low, with a doorway ----- */}
-      <Box b={[DIVIDER_X, 0, 0, DIVIDER_X + 0.25, DOORWAY[0], DIVIDER_H]} color="#dde3ea" />
-      <Box b={[DIVIDER_X, DOORWAY[1], 0, DIVIDER_X + 0.25, 8, DIVIDER_H]} color="#dde3ea" />
-      <Poly p={[[DIVIDER_X, 0, DIVIDER_H], [DIVIDER_X + 0.25, 0, DIVIDER_H], [DIVIDER_X + 0.25, DOORWAY[0], DIVIDER_H], [DIVIDER_X, DOORWAY[0], DIVIDER_H]]} cls="wall-cut" />
-      <Poly p={[[DIVIDER_X, DOORWAY[1], DIVIDER_H], [DIVIDER_X + 0.25, DOORWAY[1], DIVIDER_H], [DIVIDER_X + 0.25, 8, DIVIDER_H], [DIVIDER_X, 8, DIVIDER_H]]} cls="wall-cut" />
-
-      {/* ----- inner room (right): no window ----- */}
-      {/* stool and small table with kettle and a lamp */}
-      <Box b={[6.75, 0.45, 0.75, 7.25, 0.95, 0.85]} color="#9a6b45" />
-      <Box b={[6.8, 0.5, 0, 6.88, 0.58, 0.75]} color="#7b5536" stroke={false} />
-      <Box b={[7.12, 0.82, 0, 7.2, 0.9, 0.75]} color="#7b5536" stroke={false} />
-      <Box b={[8.75, 0.82, 0, 8.85, 0.92, 1.15]} color="#7b5536" stroke={false} />
-      <Box b={[9.7, 0.82, 0, 9.8, 0.92, 1.15]} color="#7b5536" stroke={false} />
-      <Box b={[8.7, 0.15, 1.15, 9.85, 0.95, 1.25]} color="#9a6b45" />
-      {(() => {
-        const [kx, ky] = iso([9.05, 0.55, 1.25]);
-        return (
-          <g>
-            <path d={`M${kx - 9},${ky} Q${kx - 10},${ky - 16} ${kx},${ky - 17} Q${kx + 10},${ky - 16} ${kx + 9},${ky} Z`} fill="#c9a24a" stroke="#8f7230" />
-            <path d={`M${kx + 8},${ky - 10} L${kx + 16},${ky - 15}`} stroke="#8f7230" strokeWidth={2.2} />
-          </g>
-        );
-      })()}
-      {(() => {
-        const [lx, ly] = iso([9.55, 0.45, 1.25]);
-        return (
-          <g>
-            <rect x={lx - 1.5} y={ly - 16} width={3} height={16} fill="#6e4a2e" />
-            <path d={`M${lx - 9},${ly - 14} L${lx + 9},${ly - 14} L${lx + 5},${ly - 26} L${lx - 5},${ly - 26} Z`} fill="#f2e3c2" stroke="#c9b58a" />
-          </g>
-        );
-      })()}
-
-      {/* bedding on the floor (where the "sleep here" fix points) */}
-      <Box b={[7.0, 1.4, 0, 8.9, 4.2, 0.3]} color="#f1ede4" />
-      <Box b={[7.2, 1.5, 0.3, 8.7, 2.1, 0.5]} color="#ffffff" />
-      <Box b={[7.05, 2.4, 0.3, 8.85, 4.18, 0.42]} color="#86a5cc" />
-
-      <Heater type={heaterR} at={[9.2, 3.1]} />
-    </g>
-  );
-}
-
-// ---------- overlays ----------
-
-/** Which drawn object a fix points at (by the engine's fix_id). */
-function anchorFor(fixId: string, slot: Slot): { at: P3; side: "left" | "right" } | null {
-  const a = ANCHORS[slot] as Record<string, P3>;
-  if (fixId.startsWith("move_to:")) return null; // drawn as the arrow
-  if (["window_film", "heavy_curtain", "curtain_plus_strip"].includes(fixId))
-    return a.window ? { at: [a.window[0], a.window[1], 1.0], side: "left" } : null;
-  if (fixId === "door_draft_strip") return a.door ? { at: a.door, side: "right" } : null;
-  if (fixId === "preheat_1h") return a.heater ? { at: a.heater, side: slot === "bedroom" ? "right" : "left" } : null;
-  return null;
-}
-
-function FixTag({ fix, at, side }: { fix: Fix; at: P3; side: "left" | "right" }) {
-  return (
-    <>
-    <i className="tagdot" style={pct(at)} />
-    <div className={`fixtag fixtag-${side}`} style={pct(at)} title={fix.assumption}>
-      <strong>{fix.label}</strong>
-      <span>
-        {inr(fix.cost_inr)} · +{fmtC(fix.gain_c)} °C
-        <em className={fix.evidence === "measured" ? "ev-m" : "ev-a"}>
-          {fix.evidence === "measured" ? "Measured" : "Team estimate"}
-        </em>
-      </span>
+    <div
+      className={`fixtag fixtag-anchor-${anchor} ${highlight ? "fixtag-move" : ""}`}
+      style={style}
+      title={`${fix.label} — predicted min ${fmtC(fix.min_c)} °C. ${fix.assumption}`}
+    >
+      {highlight ? (
+        <span className="ft-inline">
+          <strong>{fix.label}</strong>
+          <span className="ft-sep">·</span>
+          <span>{inr(fix.cost_inr)}</span>
+          <span className="ft-sep">·</span>
+          <span className="ft-plus">+{fmtC(fix.gain_c)} °C</span>
+        </span>
+      ) : (
+        <>
+          <strong>{fix.label}</strong>
+          <span className="ft-meta">
+            <span>{inr(fix.cost_inr)}</span>
+            <span className="ft-sep">·</span>
+            <span className="ft-plus">+{fmtC(fix.gain_c)} °C</span>
+          </span>
+        </>
+      )}
     </div>
-    </>
   );
 }
 
 function RoomCardOverlay({
-  room, home, decision, slot, onWhy, onSelect, selected,
+  room,
+  home,
+  decision,
+  slot,
+  warmerGainC,
+  onWhy,
+  onSelect,
+  selected,
 }: {
-  room: RoomResult; home: Home; decision: Decision; slot: Slot;
-  onWhy: (id: string) => void; onSelect: (id: string) => void; selected: boolean;
+  room: RoomResult;
+  home: Home;
+  decision: Decision;
+  slot: Slot;
+  warmerGainC: number | null;
+  onWhy: (id: string) => void;
+  onSelect: (id: string) => void;
+  selected: boolean;
 }) {
   let body: ReactNode;
   const t = room.tonight;
+
   if (room.state === "planning_permitted" && t) {
     body = (
       <>
         <div className="big">
-          {fmtC(t.min_c)} °C <small>by {hhmm(t.min_ts)}</small>
+          <span className="big-val">{fmtC(t.min_c)} °C</span>{" "}
+          <small>by {hhmm(t.min_ts)}</small>
         </div>
         <div className="est">Model estimate</div>
-        <div className="range">Range {fmtC(t.min_range_c[0])}–{fmtC(t.min_range_c[1])} °C</div>
-        {t.below_alert_from ? (
-          <span className="pill pill-red" title={`Your alert level: ${fmtC(home.alert_level_c)} °C`}>Below alert level from {hhmm(t.below_alert_from)}</span>
+        {slot === "inner" && warmerGainC !== null && warmerGainC > 0 ? (
+          <div className="rc-subline">{fmtC(warmerGainC)} °C warmer than {decision.rooms[0]?.name}</div>
         ) : (
-          <span className="pill pill-ok">Stays above your alert level ({fmtC(home.alert_level_c)} °C)</span>
+          <div className="rc-range">
+            Range {fmtC(t.min_range_c[0])}–{fmtC(t.min_range_c[1])} °C
+          </div>
+        )}
+        {slot === "bedroom" && (
+          t.below_alert_from ? (
+            <span className="pill pill-red" title={`Your alert level: ${fmtC(home.alert_level_c)} °C`}>
+              Below alert from {hhmm(t.below_alert_from)}
+            </span>
+          ) : (
+            <span className="pill pill-ok">
+              Above {fmtC(home.alert_level_c)} °C alert
+            </span>
+          )
         )}
       </>
     );
@@ -309,20 +211,30 @@ function RoomCardOverlay({
     const warnings = decision.safety.warnings.filter((w) => !/alarm/i.test(w));
     body = (
       <>
-        <div className="big small-big">{blocked ? "One question before we can plan" : "We can't plan for this room"}</div>
-        <div className="safety-text">{(warnings.length ? warnings : [room.state_message]).map((w, i) => <p key={i}>{w}</p>)}</div>
+        <div className="big small-big">
+          {blocked ? "Question before planning" : "Cannot plan this room"}
+        </div>
+        <div className="safety-text">
+          {(warnings.length ? warnings : [room.state_message]).map((w, i) => (
+            <p key={i}>{w}</p>
+          ))}
+        </div>
       </>
     );
   } else if (room.state === "inconsistent_readings" || room.state === "insufficient_readings") {
     body = (
       <>
-        <div className="big small-big">{room.state === "inconsistent_readings" ? "Check the sensor" : "Not enough readings yet"}</div>
+        <div className="big small-big">
+          {room.state === "inconsistent_readings" ? "Check the sensor" : "Not enough readings"}
+        </div>
         {room.evidence_request ? (
           <>
             <p className="ev-what">{room.evidence_request.what}</p>
             <p className="ev-why">{room.evidence_request.why}</p>
           </>
-        ) : <p className="ev-why">{room.state_message}</p>}
+        ) : (
+          <p className="ev-why">{room.state_message}</p>
+        )}
       </>
     );
   } else {
@@ -334,22 +246,50 @@ function RoomCardOverlay({
     );
   }
 
-  const sleeper = room.sleeper === "none" ? null : room.sleeper[0].toUpperCase() + room.sleeper.slice(1);
   return (
-    <div className={`roomcard roomcard-${slot} state-${room.state} ${selected ? "is-selected" : ""}`}>
+    <div
+      className={`roomcard roomcard-${slot} state-${room.state} ${selected ? "is-selected" : ""}`}
+      onClick={() => onSelect(room.room_id)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(room.room_id)}
+      aria-pressed={selected}
+      title={`Click to view ${room.name} chart and fixes on the right`}
+    >
       <div className="rc-head">
         <span className="rc-name">{room.name}</span>
-        {sleeper && <span className="rc-sleeper">{sleeper}</span>}
+        {room.sleeper !== "none" && (
+          <span className="rc-sleeper">
+            {room.sleeper[0].toUpperCase() + room.sleeper.slice(1)}
+          </span>
+        )}
       </div>
       {body}
       <div className="rc-actions">
-        <button className="link" onClick={() => onWhy(room.room_id)}>Why?</button>
-        <button className="link" onClick={() => onSelect(room.room_id)}>
-          {selected ? "Shown on the right" : "Show details →"}
+        <button
+          className="rc-why-link"
+          onClick={(e) => {
+            e.stopPropagation();
+            onWhy(room.room_id);
+          }}
+        >
+          Why?
         </button>
+        <span className="rc-hint">{selected ? "Viewing on right" : "View chart →"}</span>
       </div>
     </div>
   );
+}
+
+/** Concise label for cutaway callout chips; full engine label stays in tooltip and right table. */
+function compactCalloutLabel(fix: Fix): string {
+  if (fix.fix_id === "window_film") return "Plastic sheet";
+  if (fix.fix_id === "door_draft_strip") return "Draft strip";
+  if (fix.fix_id === "heavy_curtain") return "Heavy curtain";
+  if (fix.fix_id === "curtain_plus_strip") return "Curtain + strip";
+  if (fix.fix_id === "preheat_1h") return "Preheat 1 h";
+  if (fix.fix_id.startsWith("move_to:")) return "Sleep here tonight";
+  return fix.label;
 }
 
 export default function Scene({ home, decision, selected, night, onSelect, onWhy }: Props) {
@@ -360,141 +300,254 @@ export default function Scene({ home, decision, selected, night, onSelect, onWhy
   const tR = tintOf(right, home.alert_level_c, blocked);
 
   const sel = decision.rooms.find((r) => r.room_id === selected) ?? left;
-  const selSlot: Slot = sel === right ? "inner" : "bedroom";
   const selFixes = sel?.state === "planning_permitted" ? sel.fixes ?? [] : [];
-  const move = selFixes.find((f) => f.fix_id.startsWith("move_to:"));
-  // One tag per drawn object: the best-ranked fix for that object (the full ranked list is on the right).
-  const tagged: { fix: Fix; at: P3; side: "left" | "right" }[] = [];
-  const used = new Set<string>();
-  for (const f of selFixes) {
-    const a = anchorFor(f.fix_id, selSlot);
-    if (!a) continue;
-    const key = a.at.join(",");
-    if (used.has(key)) continue;
-    used.add(key);
-    tagged.push({ fix: f, ...a });
-  }
+  const leftFixes = left?.state === "planning_permitted" ? left.fixes ?? [] : [];
 
-  const cold = (t: Tint) => t === "cold" || t === "cool";
-  const [cbx, cby] = iso(ANCHORS.cardBedroom);
-  const [cix, ciy] = iso(ANCHORS.cardInner);
+  // Engine-computed move-to fix (gain_c comes straight from Decision JSON)
+  const moveToRight = right
+    ? leftFixes.find((f) => f.fix_id === `move_to:${right.room_id}`)
+    : undefined;
+  const activeMove = selFixes.find((f) => f.fix_id.startsWith("move_to:")) ?? moveToRight;
+
+  const windowFix = leftFixes.find((f) =>
+    ["window_film", "heavy_curtain", "curtain_plus_strip"].includes(f.fix_id),
+  );
+  const doorFix = leftFixes.find((f) => f.fix_id === "door_draft_strip");
+
+  const coldL = tL === "cold" || tL === "cool";
+  const showDrafts = coldL && (home.rooms[0]?.window_count ?? 0) > 0;
+  const showDoorDraft = coldL;
+  const showTintL = tL === "refused" || tL === "blocked" || tL === "check";
+  const showTintR = !!right && (tR === "refused" || tR === "blocked" || tR === "check");
+
+  const heaterL = (home.rooms[0]?.heater?.type ?? "none") as HeaterType;
 
   return (
     <div className={`scene ${night ? "is-night" : "is-day"}`}>
-      <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label={`Cutaway of ${home.display_name}`}>
-        <defs>
-          <filter id="nightLight">
-            <feColorMatrix type="matrix" values="0.42 0 0 0 0.02  0 0.47 0 0 0.03  0 0 0.62 0 0.08  0 0 0 1 0" />
-          </filter>
-          <radialGradient id="lampGlow">
-            <stop offset="0%" stopColor="#ffd98a" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#ffb84d" stopOpacity="0" />
-          </radialGradient>
-          <marker id="arrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,0 L10,5 L0,10 z" className="arrow-head" />
-          </marker>
-        </defs>
+      <div className="scene-stage">
+        <img
+          src="/cutaway-day.jpg"
+          alt=""
+          aria-hidden
+          className={`cutaway-img ${night ? "is-hidden" : "is-shown"}`}
+          draggable={false}
+        />
+        <img
+          src="/cutaway-night.jpg"
+          alt=""
+          aria-hidden
+          className={`cutaway-img ${night ? "is-shown" : "is-hidden"}`}
+          draggable={false}
+        />
 
-        {/* the same drawing in both themes; night only changes the light */}
-        <g filter={night ? "url(#nightLight)" : undefined}>
-          <Room3D home={home} />
-        </g>
+        {/* Dynamic SVG overlay: exact % coordinates matched to HTML overlay anchors */}
+        <svg
+          viewBox={`0 0 ${VW} ${VH}`}
+          className="scene-svg"
+          role="img"
+          aria-label={`Thermal cutaway of ${home.display_name}`}
+        >
+          <defs>
+            <marker
+              id="tpMoveArrow"
+              viewBox="0 0 10 10"
+              refX="7"
+              refY="5"
+              markerWidth="6.5"
+              markerHeight="6.5"
+              orient="auto-start-reverse"
+            >
+              <path d="M0,1 L9,5 L0,9 z" className="arrow-head" />
+            </marker>
+            <filter id="arcGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
 
-        {/* window sky: day haze or night sky with moon and stars */}
-        {night && (
-          <g>
-            <Poly p={[[0, 1.92, 1.62], [0, 3.48, 1.62], [0, 3.48, 3.38], [0, 1.92, 3.38]]} fill="#0f1b33" />
-            {([[0, 2.2, 3.1], [0, 3.1, 2.9], [0, 2.5, 2.2], [0, 3.3, 1.9]] as P3[]).map((p, i) => (
-              <circle key={i} cx={iso(p)[0]} cy={iso(p)[1]} r={1.3} fill="#dfe8ff" />
-            ))}
-            <circle cx={iso([0, 2.3, 2.75])[0]} cy={iso([0, 2.3, 2.75])[1]} r={6} fill="#f4f1dc" />
-            <Line3 a={[0, 2.7, 1.62]} b={[0, 2.7, 3.38]} stroke="#59647a" sw={3} />
-            <Line3 a={[0, 1.92, 2.5]} b={[0, 3.48, 2.5]} stroke="#59647a" sw={3} />
-            {/* table lamp in the inner room */}
-            <circle cx={iso([9.55, 0.45, 1.7])[0]} cy={iso([9.55, 0.45, 1.7])[1]} r={70} fill="url(#lampGlow)" />
-          </g>
-        )}
+          {showTintL && <polygon points={P.bedroomFloor} className={`tint tint-${tL}`} />}
+          {showTintR && <polygon points={P.innerFloor} className={`tint tint-${tR}`} />}
 
-        {/* room tints from the engine's state */}
-        <g className="tints">
-          <polygon className={`tint tint-${tL}`} points={pts([[0, 0, 0], [DIVIDER_X, 0, 0], [DIVIDER_X, 8, 0], [0, 8, 0]])} />
-          <polygon className={`tint tint-${tL} tint-wall`} points={pts([[0, 0, 0], [0, 8, 0], [0, 8, WALL_H], [0, 0, WALL_H]])} />
-          <polygon className={`tint tint-${tL} tint-wall`} points={pts([[0, 0, 0], [DIVIDER_X, 0, 0], [DIVIDER_X, 0, WALL_H], [0, 0, WALL_H]])} />
-          <polygon className={`tint tint-${right ? tR : "none"}`} points={pts([[DIVIDER_X + 0.25, 0, 0], [10, 0, 0], [10, 8, 0], [DIVIDER_X + 0.25, 8, 0]])} />
-          <polygon className={`tint tint-${right ? tR : "none"} tint-wall`} points={pts([[DIVIDER_X, 0, 0], [10, 0, 0], [10, 0, WALL_H], [DIVIDER_X, 0, WALL_H]])} />
-        </g>
+          {/* Cold air draft curves from the window */}
+          {showDrafts && (
+            <g className="gusts" pointerEvents="none">
+              <path d="M292,232 Q324,254 364,274" />
+              <path d="M298,250 Q334,276 356,304" />
+              <path d="M276,260 Q306,288 326,318" opacity="0.65" />
+            </g>
+          )}
 
-        {/* cold air: only where the engine says the room gets cold tonight */}
-        {cold(tL) && (home.rooms[0]?.window_count ?? 0) > 0 && (
-          <g className="gusts">
-            <path d={curve([0.1, 2.3, 2.9], [1.2, 2.9, 2.6], [2.0, 3.2, 1.9])} />
-            <path d={curve([0.1, 3.0, 2.2], [1.0, 3.6, 1.9], [1.7, 4.3, 1.4])} />
-          </g>
-        )}
-        {cold(tL) && (
-          <g className="gusts">
-            <path d={curve([4.6, 0.05, 0.08], [4.7, 0.7, 0.06], [4.4, 1.5, 0.05])} />
-            <path d={curve([5.1, 0.05, 0.08], [5.3, 0.8, 0.06], [5.1, 1.6, 0.05])} />
-          </g>
-        )}
+          {/* Cold air draft seeping under the exterior door gap */}
+          {showDoorDraft && (
+            <g className="gusts gusts-door" pointerEvents="none">
+              <path d="M524,322 Q514,344 494,358" />
+              <path d="M538,325 Q532,348 518,366" />
+            </g>
+          )}
 
-        {/* "sleep in the other room" fix: arrow from the bed through the doorway */}
-        {move && selSlot === "bedroom" && (
-          <path className="move-arrow" d={curve([2.8, 4.4, 1.1], [6.1, 7.4, 0.8], [7.9, 3.2, 0.6])} markerEnd="url(#arrowHead)" />
-        )}
+          <HeaterHazardOverlay type={heaterL} />
 
-        {/* sensors */}
-        <Sensor at={ANCHORS.bedroom.sensor} warn={tL === "check"} />
-        {right && <Sensor at={ANCHORS.inner.sensor} warn={tR === "check"} />}
+          {tL === "check" && <SensorPing at={P.sensorDot} />}
+          {right && tR === "check" && <SensorPing at={P.innerSensorDot} />}
 
-        {/* leader lines from the room cards */}
-        <line className="leader" x1={310} x2={cbx} y1={95} y2={cby + 40} />
-        <circle className="leader-dot" cx={cbx} cy={cby + 40} r={3.5} />
-        {right && (
-          <>
-            <line className="leader" x1={820} x2={cix} y1={230} y2={ciy + 40} />
-            <circle className="leader-dot" cx={cix} cy={ciy + 40} r={3.5} />
-          </>
-        )}
-      </svg>
+          {/* Leader line: Left bedroom card right edge (x=25.5%, y=18.5%) -> bed wall dot */}
+          {left && (
+            <g className="leader-group" pointerEvents="none">
+              <polyline
+                points={`${px(24.0)},${py(17.5)} ${px(32.5)},${py(17.5)} ${px(32.5)},${py(P.bedWallDot[1])} ${px(P.bedWallDot[0])},${py(P.bedWallDot[1])}`}
+                fill="none"
+                className="leader"
+              />
+              <circle
+                cx={px(P.bedWallDot[0])}
+                cy={py(P.bedWallDot[1])}
+                r={4}
+                className="leader-dot"
+              />
+            </g>
+          )}
 
-      {/* HTML overlays positioned on the drawing */}
-      <div className="overlays">
-        {left && (
-          <RoomCardOverlay room={left} home={home} decision={decision} slot="bedroom"
-            onWhy={onWhy} onSelect={onSelect} selected={sel === left} />
-        )}
-        {right && (
-          <RoomCardOverlay room={right} home={home} decision={decision} slot="inner"
-            onWhy={onWhy} onSelect={onSelect} selected={sel === right} />
-        )}
-        {!right && <div className="room-off" style={pct([8.2, 3.4, 0.4])}>No sensor in this room</div>}
+          {/* Leader line: Emerges seamlessly from beneath the right inner room card -> warm wall dot */}
+          {right && (
+            <g className="leader-group" pointerEvents="none">
+              <line
+                x1={px(84.5)}
+                y1={py(19.0)}
+                x2={px(P.innerWallDot[0])}
+                y2={py(P.innerWallDot[1])}
+                className="leader"
+              />
+              <circle
+                cx={px(P.innerWallDot[0])}
+                cy={py(P.innerWallDot[1])}
+                r={4}
+                className="leader-dot"
+              />
+            </g>
+          )}
 
-        {left && <div className="floor-label" style={pct(ANCHORS.bedroom.label)}>{left.name}</div>}
-        {right && <div className="floor-label" style={pct(ANCHORS.inner.label)}>{right.name}</div>}
+          {/* Leader line: Exact right-center of window fix tag -> window glass dot */}
+          {windowFix && (
+            <g className="leader-group" pointerEvents="none">
+              <line
+                x1={px(P.windowTagRight[0])}
+                y1={py(P.windowTagRight[1])}
+                x2={px(P.windowDot[0])}
+                y2={py(P.windowDot[1])}
+                className="leader"
+              />
+              <circle
+                cx={px(P.windowDot[0])}
+                cy={py(P.windowDot[1])}
+                r={3.6}
+                className="leader-dot"
+              />
+            </g>
+          )}
 
-        {tagged.map(({ fix, at, side }) => (
-          <FixTag key={fix.fix_id} fix={fix} at={at} side={side} />
-        ))}
-        {move && selSlot === "bedroom" && (
-          <div className="fixtag fixtag-move" style={pct([6.4, 7.0, 0.3])} title={move.assumption}>
-            <strong>{move.label}</strong>
-            <span>
-              {inr(move.cost_inr)} · +{fmtC(move.gain_c)} °C
-              <em className={move.evidence === "measured" ? "ev-m" : "ev-a"}>
-                {move.evidence === "measured" ? "Measured" : "Team estimate"}
-              </em>
-            </span>
-          </div>
-        )}
+          {/* Leader line: Exact top-center of door fix tag -> door threshold gap dot */}
+          {doorFix && (
+            <g className="leader-group" pointerEvents="none">
+              <line
+                x1={px(P.doorTagTop[0])}
+                y1={py(P.doorTagTop[1])}
+                x2={px(P.doorDot[0])}
+                y2={py(P.doorDot[1])}
+                className="leader"
+              />
+              <circle
+                cx={px(P.doorDot[0])}
+                cy={py(P.doorDot[1])}
+                r={3.6}
+                className="leader-dot"
+              />
+            </g>
+          )}
+
+          {/* Curved dashed arrow emerging cleanly from top of move pill to Dadi's bed */}
+          {activeMove && right && (
+            <g className="leader-group" pointerEvents="none">
+              <path
+                d={`M${px(49.5)},${py(91.5)} Q${px(42.5)},${py(82.0)} ${px(44.2)},${py(64.8)}`}
+                className="move-arrow"
+                filter={night ? "url(#arcGlow)" : undefined}
+                markerEnd="url(#tpMoveArrow)"
+              />
+            </g>
+          )}
+        </svg>
+
+        {/* HTML overlay layer: every anchor matches P coordinates directly */}
+        <div className="overlays">
+          {left && (
+            <RoomCardOverlay
+              room={left}
+              home={home}
+              decision={decision}
+              slot="bedroom"
+              warmerGainC={null}
+              onWhy={onWhy}
+              onSelect={onSelect}
+              selected={sel === left}
+            />
+          )}
+
+          {right && (
+            <RoomCardOverlay
+              room={right}
+              home={home}
+              decision={decision}
+              slot="inner"
+              warmerGainC={moveToRight ? moveToRight.gain_c : null}
+              onWhy={onWhy}
+              onSelect={onSelect}
+              selected={sel === right}
+            />
+          )}
+
+          {windowFix && (
+            <FixTag
+              fix={{ ...windowFix, label: compactCalloutLabel(windowFix) }}
+              anchor="left"
+              style={{ left: `${P.windowTagRight[0]}%`, top: `${P.windowTagRight[1]}%` }}
+            />
+          )}
+
+          {doorFix && (
+            <FixTag
+              fix={{ ...doorFix, label: compactCalloutLabel(doorFix) }}
+              anchor="top"
+              style={{ left: `${P.doorTagTop[0]}%`, top: `${P.doorTagTop[1]}%` }}
+            />
+          )}
+
+          {activeMove && right && (
+            <FixTag
+              fix={{ ...activeMove, label: compactCalloutLabel(activeMove) }}
+              anchor="center"
+              highlight
+              style={{ left: "58.0%", top: "91.5%" }}
+            />
+          )}
+        </div>
       </div>
 
-      <div className="legend">
-        <span><i className="sw sw-cold" />Below your alert level</span>
-        <span><i className="sw sw-cool" />Below 18 °C</span>
-        <span><i className="sw sw-warm" />Stays above 18 °C</span>
-        <span><i className="sw sw-refused" />Safety stop</span>
-        <span><i className="sw sw-check" />Needs data</span>
+      {/* Clear, always-visible scene legend */}
+      <div className="scene-legend">
+        <span><i className="lg-line lg-gust" />Cold air draft</span>
+        <span><i className="lg-line lg-move" />Recommended move</span>
+        {tL === "refused" || tR === "refused" ? (
+          <span className="lg-alert">Safety stop active · planning refused</span>
+        ) : tL === "blocked" || tR === "blocked" ? (
+          <span className="lg-warn">Venting info needed before planning</span>
+        ) : tL === "check" || tR === "check" ? (
+          <span className="lg-warn">Check sensor placement or add readings</span>
+        ) : (
+          <span className="lg-tip">Click either room card to compare its forecast on the right</span>
+        )}
       </div>
     </div>
   );
