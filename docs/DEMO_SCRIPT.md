@@ -1,4 +1,4 @@
-﻿# THERMOPULSE - Demo Video Script
+# THERMOPULSE - Demo Video Script
 
 **Target duration:** 2:45-2:55
 **Owner:** Sejal
@@ -23,7 +23,7 @@
 | 0:45-1:15 | Show the implemented thermal engine processing sample input and producing a decision output. | "The thermal engine validates input data, evaluates room conditions, applies safety rules and generates recommendations. Its automated test suite verifies important engine behaviours." | Avasyu |
 | 1:15-1:45 | Show the dashboard night-time chart and room information. Label predictions as model estimates. | "The system estimates how indoor temperatures may change during the night, helping caregivers understand which rooms may need attention." | Avasyu |
 | 1:45-2:05 | Demonstrate an available recommendation and its explanation. | "Instead of showing only a number, THERMOPULSE explains its recommendations and the reasoning behind them, making system decisions easier to understand." | Avasyu, Sejal |
-| 2:05-2:20 | Demonstrate CSV validation using the uploader's dry-run mode. Show simulated data clearly. | "Reliable decisions start with reliable data. Our CSV utilities validate readings and identify invalid or incomplete data before upload." | Sejal |
+| 2:05-2:20 | Demonstrate CSV validation using the uploader's dry-run mode. Show the Yavatmal dataset, clearly labelled as historical external research data, not live sensor readings. | "Reliable decisions start with reliable data. Our CSV utilities validate readings and identify invalid or incomplete data before upload." | Sejal |
 | 2:20-2:35 | Show a verified safety-rule refusal from the thermal engine. | "Safety is essential. The system rejects unsafe heating recommendations rather than encouraging dangerous practices." | Avasyu |
 | 2:35-2:55 | Show the verified architecture diagram and deployed services, if available. | "THERMOPULSE brings together sensor data, thermal modelling, cloud infrastructure and explainable decision support to help caregivers make informed cold-night decisions." | Dhruba, Sejal |
 
