@@ -4,7 +4,7 @@
 > Every evening THERMOPULSE tells a caregiver which room will get dangerously cold tonight, at what hour, and the cheapest thing that helps. It refuses to advise when the data or the heating setup is unsafe to plan around.
 
 **Winter Hacks** (WeMakeDevs × AWS Builder Center, Bharat Builds Tour), 17–20 December 2026
-**Team:** Avasyu Roy (team lead) · Dhruba Roy · Aheli Jana · Sejal
+**Team:** Avasyu Roy (team lead) · Dhruba Roy · Aheli Jana · Sejal Panigrahi
 **Repo:** https://github.com/Avasyu-hub/Thermopulse
 
 ---
@@ -74,7 +74,7 @@ Turns the engine's result into a short caregiver message ("Bedroom may fall to a
 | **Avasyu Roy** | Team lead, engine | Architecture, work plan and data contract; the engine (checks, safety rules, model, validation, night simulation, fixes, trace) and its tests; the first room-view dashboard wired to all 8 API routes; end-to-end testing |
 | **Dhruba Roy** | Cloud / backend | AWS SAM stack, Lambda handlers, DynamoDB, Open-Meteo client, nightly EventBridge run, SNS alerts, Amplify hosting, demo seeding, deployment |
 | **Aheli Jana** | Front end | The illustrated cutaway dashboard (day/night scenes, room cards, fix tags, charts) and the local backend runner |
-| **Sejal** | Data, AI text, docs | Sensor CSV utilities, external dataset preparation, the explainer with number checks and tests, sources, demo script and writeup |
+| **Sejal Panigrahi** | Data, AI text, docs | Sensor CSV utilities, external dataset preparation, the explainer with number checks and tests, sources, demo script and writeup |
 
 ## 6. Testing
 
