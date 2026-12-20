@@ -65,3 +65,10 @@ def test_post_homes_returns_alert_status_and_skips_demo(aws, monkeypatch):
     status, body = handler.post_home({"body": json.dumps({**base, "home_id": "demo_home", "is_demo": True})})
     assert status == 200 and "alerts" not in body
     assert len(_subs(aws)) == 1
+
+
+def test_get_home_masks_caregiver_email(monkeypatch):
+    from api import handler
+    monkeypatch.setattr(handler, "_require_home", lambda hid: {"home_id": hid, "caregiver_email": "nani.carer@example.com"})
+    status, body = handler.get_home({"pathParameters": {"home_id": "h"}})
+    assert status == 200 and body["caregiver_email"] == "n***@example.com"

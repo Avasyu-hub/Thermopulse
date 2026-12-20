@@ -124,8 +124,19 @@ def list_homes(event):
     ]
 
 
+def _mask_email(email):
+    """GET routes need no token, so never return a caregiver's full address: "nani.carer@x.com" -> "n***@x.com"."""
+    if not isinstance(email, str) or "@" not in email:
+        return email
+    user, _, domain = email.partition("@")
+    return f"{user[:1]}***@{domain}"
+
+
 def get_home(event):
-    return 200, _require_home(event["pathParameters"]["home_id"])
+    home = dict(_require_home(event["pathParameters"]["home_id"]))
+    if "caregiver_email" in home:
+        home["caregiver_email"] = _mask_email(home["caregiver_email"])
+    return 200, home
 
 
 def post_readings(event):
