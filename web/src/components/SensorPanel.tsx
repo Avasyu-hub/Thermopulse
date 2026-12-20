@@ -129,10 +129,17 @@ export default function SensorPanel({ home, night, onUploaded }: Props) {
                   <p className="sc-last">
                     Last reading <b>{fmtC(last.temp_c)} °C</b> at {hhmm(last.ts)} · {rows!.length} readings in 48 h
                   </p>
-                  <ResponsiveContainer width="100%" height={56}>
-                    <LineChart data={rows!} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+                  <ResponsiveContainer width="100%" height={64} minWidth={0} debounce={50}>
+                    <LineChart data={rows!} margin={{ top: 6, right: 8, bottom: 6, left: 8 }}>
                       <YAxis hide domain={["dataMin - 0.5", "dataMax + 0.5"]} />
                       <Tooltip
+                        contentStyle={{
+                          background: night ? "#121f36" : "#ffffff",
+                          border: `1px solid ${night ? "#2d4064" : "#d8e2ed"}`,
+                          borderRadius: 10,
+                          color: night ? "#e8eefb" : "#1d2330",
+                          fontSize: 12,
+                        }}
                         formatter={(v) => [`${fmtC(v as number)} °C`, "Measured"]}
                         labelFormatter={(_, p) => hhmm((p?.[0]?.payload as Reading | undefined)?.ts)}
                       />

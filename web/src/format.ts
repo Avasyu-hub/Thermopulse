@@ -22,3 +22,17 @@ export function inr(n: number | null | undefined): string {
   if (n === 0) return "Free";
   return `₹${n.toLocaleString("en-IN")}`;
 }
+
+/** Compact home name for the header pill: drops trailing parenthetical notes. */
+export function shortHomeName(name: string | null | undefined): string {
+  if (!name) return "Home";
+  return name.replace(/\s*\([^)]*\)\s*$/, "").trim() || name;
+}
+
+/** "Dadi's home, Delhi (…)" -> "Delhi" (or "" when no comma). Display label only. */
+export function locationHint(name: string | null | undefined): string {
+  const short = shortHomeName(name);
+  const idx = short.lastIndexOf(",");
+  if (idx < 0) return "";
+  return short.slice(idx + 1).trim();
+}
