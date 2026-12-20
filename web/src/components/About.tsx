@@ -35,7 +35,7 @@ export default function About({ trace }: Props) {
       </ul>
 
       <h4>Built on AWS</h4>
-      <p>Lambda, API Gateway, DynamoDB, EventBridge Scheduler, SNS email, Amazon Bedrock (Strands Agents) and Amplify Hosting.</p>
+      <p>Lambda, API Gateway, DynamoDB, EventBridge Scheduler, SNS email and Amplify Hosting. Alert text is written from the engine's numbers by a fixed template; the Strands Agents / Amazon Bedrock version is built but not enabled on the deployed stack.</p>
 
       <h4>AI tools used to build it</h4>
       <p>Listed in the project write-up (docs/AI_USE.md).</p>
