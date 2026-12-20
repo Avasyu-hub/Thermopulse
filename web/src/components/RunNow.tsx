@@ -30,6 +30,7 @@ export default function RunNow({ homeId, onResult }: Props) {
   return (
     <div className="runnow">
       <button className="btn" onClick={run} disabled={busy}>
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden className={busy ? "spin" : ""}><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
         {busy ? "Running…" : "Run now"}
       </button>
       {error && <p className="error small">Run failed: {error}</p>}
