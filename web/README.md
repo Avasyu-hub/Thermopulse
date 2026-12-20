@@ -83,3 +83,16 @@ Build a React + Vite + TypeScript single-page app in web/ using Recharts and pla
 Rules: never compute, round differently or invent any temperature, cost or time — display only fields from the Decision (format to 1 decimal). Never show the word "safe" for temperatures. Label predicted values "model estimate".
 Give me every file in full, plus the commands to run locally and to deploy on AWS Amplify Hosting (monorepo app root web/).
 ```
+
+## Room view (Dec 20 redesign)
+
+The dashboard opens on an isometric cutaway of the home (`src/scene/`). The drawing is one SVG for day and night; night only changes the lighting (an SVG colour filter, lamp glow, night sky). Every number on it comes from the Decision/Home JSON:
+
+- Room cards: `tonight.min_c`, `min_ts`, `min_range_c`, `below_alert_from`, `alert_level_c`.
+- Room colour: the engine state (below alert level / below 18 °C / above 18 °C / safety stop / needs data).
+- Fix tags sit on the object they change (window, door, heater; "move to" is the arrow) and use the engine's `label`, `cost_inr`, `gain_c`, `evidence`.
+- Heater drawn from the home config (`electric`, `charcoal`, `gas`…).
+
+Theme: **Auto** (night 19:00–06:00 IST), **Day** or **Night** toggle in the top bar; `?theme=day|night` in the URL for recording.
+
+All 8 API routes are used: `/health` (top-bar badge), `/homes` GET/POST, `/homes/{id}`, `/homes/{id}/latest`, `/homes/{id}/run` (Run now), `/homes/{id}/readings` and `POST /readings` (Sensor readings panel + CSV upload).

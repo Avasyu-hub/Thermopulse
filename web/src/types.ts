@@ -184,3 +184,16 @@ export interface AlertMessage {
 
 /** POST /homes/{id}/run and GET /homes/{id}/latest */
 export type RunResponse = Decision & { message?: AlertMessage };
+
+// ---------- §1 Readings ----------
+
+export type ReadingSource = "esp32" | "manual" | "csv_upload" | "simulated";
+
+/** One row of GET /homes/{id}/readings, or of POST /readings */
+export interface Reading {
+  ts: string;
+  temp_c: number;
+  rh_pct?: number | null;
+  heater_on?: number;
+  source?: ReadingSource | string;
+}
