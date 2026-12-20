@@ -7,7 +7,7 @@ import os
 import re
 from decimal import Decimal
 
-from common import ddb, pipeline, timeutil
+from common import alerts, ddb, pipeline, timeutil
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -110,7 +110,10 @@ def post_home(event):
     h.setdefault("is_demo", False)
     h.setdefault("data_label", "simulated")  # the cautious label when nobody says
     ddb.put_home(h)
-    return 200, {"home_id": h["home_id"]}
+    out = {"home_id": h["home_id"]}
+    if not h.get("is_demo"):  # demo homes keep the deploy-time subscription (AlertHomeIds)
+        out["alerts"] = alerts.subscribe_caregiver(h["home_id"], h.get("caregiver_email"))
+    return 200, out
 
 
 def list_homes(event):

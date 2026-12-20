@@ -71,6 +71,7 @@ export default function App() {
   const [showSetup, setShowSetup] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [noRun, setNoRun] = useState<string | null>(null);
+  const [alertNote, setAlertNote] = useState<string | null>(null);
   const [api, setApi] = useState<{ ok: boolean; version?: string; error?: string } | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(initialTheme);
   const [autoNight, setAutoNight] = useState(isNightIST());
@@ -327,6 +328,7 @@ export default function App() {
           <div className="norun">
             <h2>{home.display_name}</h2>
             <p>No forecast yet for this home. {noRun}</p>
+            {alertNote && <p className="alert-note">{alertNote}</p>}
             <p>Upload readings below, then press <strong>Run now</strong>.</p>
             <SensorPanel key={home.home_id} home={home} night={night} onUploaded={() => undefined} />
           </div>
@@ -584,8 +586,20 @@ export default function App() {
       {showSetup && (
         <SetupForm
           onClose={() => setShowSetup(false)}
-          onCreated={(id) => {
+          onCreated={(id, alerts, email) => {
             setShowSetup(false);
+            // Tell the caregiver what the backend did with their email (SNS needs a one-time confirmation).
+            setAlertNote(
+              alerts === "confirmation_email_sent" || alerts === "confirmation_pending"
+                ? `Alerts: AWS has sent a "Confirm subscription" email to ${email}. Click the link in it, or no alerts will arrive.`
+                : alerts === "subscribed"
+                  ? `Alerts for this home will go to ${email}.`
+                  : alerts === "no_valid_email"
+                    ? "No valid caregiver email was given, so this home will not send email alerts."
+                    : alerts
+                      ? "Email alerts could not be set up for this home right now."
+                      : null,
+            );
             const url = new URL(window.location.href);
             url.searchParams.set("home", id);
             window.history.replaceState(null, "", url);

@@ -124,7 +124,8 @@ export async function runNow(id: string): Promise<RunResponse> {
 }
 
 /** POST /homes */
-export function createHome(home: Home): Promise<{ home_id: string }> {
+/** `alerts` (backend): "confirmation_email_sent" | "confirmation_pending" | "subscribed" | "no_valid_email" | … */
+export function createHome(home: Home): Promise<{ home_id: string; alerts?: string }> {
   if (USE_MOCK) return Promise.resolve({ home_id: home.home_id });
-  return apiPost<{ home_id: string }>("/homes", home);
+  return apiPost<{ home_id: string; alerts?: string }>("/homes", home);
 }
