@@ -3,7 +3,7 @@
 **Which room will get dangerously cold tonight, when, and what's the cheapest thing that helps?**
 
 🔗 **Live app:** https://thermopulse.amplify.app
-🎬 **Demo video (under 3 min):** <!-- paste YouTube link -->
+🎬 **Demo video (under 3 min):** https://youtu.be/0B61_wRd4Zo
 🏁 Built for **Winter Hacks 2026** (WeMakeDevs × AWS, Bharat Builds Tour)
 
 ---
