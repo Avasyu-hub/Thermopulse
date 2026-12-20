@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { runNow } from "../api";
 import type { RunResponse } from "../types";
 
@@ -34,7 +35,7 @@ export default function RunNow({ homeId, onResult }: Props) {
         {busy ? "Running…" : "Run now"}
       </button>
       {error && <p className="error small">Run failed: {error}</p>}
-      {message && (
+      {message && createPortal(
         <div className="preview">
           <div className="preview-head">
             <strong>Alert preview</strong>
@@ -43,7 +44,9 @@ export default function RunNow({ homeId, onResult }: Props) {
           </div>
           <p className="preview-subject">{message.subject}</p>
           <p className="preview-body">{message.body}</p>
-        </div>
+        </div>,
+        // Rendered on <body>: the top bar's backdrop-filter would otherwise trap this fixed popup inside the bar.
+        document.querySelector(".app") ?? document.body,
       )}
     </div>
   );
