@@ -374,7 +374,7 @@ export default function App() {
                   <div>
                     <p className="eyebrow">
                       Simulation &amp; Modeling · {dateLabel(decision.run_ts)} ·{" "}
-                      {shortHomeName(home.display_name)}
+                      {home.display_name}
                     </p>
                     <h2>Thermal Forecast &amp; Flat Cutaway</h2>
                   </div>
