@@ -7,7 +7,7 @@ import os
 import re
 from decimal import Decimal
 
-from common import ddb, pipeline, timeutil
+from common import alerts, ddb, pipeline, timeutil
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -110,7 +110,10 @@ def post_home(event):
     h.setdefault("is_demo", False)
     h.setdefault("data_label", "simulated")  # the cautious label when nobody says
     ddb.put_home(h)
-    return 200, {"home_id": h["home_id"]}
+    out = {"home_id": h["home_id"]}
+    if not h.get("is_demo"):  # demo homes keep the deploy-time subscription (AlertHomeIds)
+        out["alerts"] = alerts.subscribe_caregiver(h["home_id"], h.get("caregiver_email"))
+    return 200, out
 
 
 def list_homes(event):
@@ -121,8 +124,19 @@ def list_homes(event):
     ]
 
 
+def _mask_email(email):
+    """GET routes need no token, so never return a caregiver's full address: "nani.carer@x.com" -> "n***@x.com"."""
+    if not isinstance(email, str) or "@" not in email:
+        return email
+    user, _, domain = email.partition("@")
+    return f"{user[:1]}***@{domain}"
+
+
 def get_home(event):
-    return 200, _require_home(event["pathParameters"]["home_id"])
+    home = dict(_require_home(event["pathParameters"]["home_id"]))
+    if "caregiver_email" in home:
+        home["caregiver_email"] = _mask_email(home["caregiver_email"])
+    return 200, home
 
 
 def post_readings(event):

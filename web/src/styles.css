@@ -1183,3 +1183,5 @@ html, body { margin: 0; padding: 0; background: var(--bg); }
   .lg-tip { display: none; }
   .kv-grid { grid-template-columns: 1fr; }
 }
+
+.alert-note { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); font-size: 0.9rem; }

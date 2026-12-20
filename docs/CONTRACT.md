@@ -263,7 +263,7 @@ Base URL in front end env: `VITE_API_URL`. CORS: allow the Amplify domain and `h
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
 | `GET` | `/health` | — | `{"ok": true, "engine_version": "0.1.0"}` |
-| `POST` | `/homes` | home config | `{"home_id": "..."}` |
+| `POST` | `/homes` | home config | `{"home_id": "...", "alerts": "confirmation_email_sent"}` (`alerts` optional, non-demo homes only: `confirmation_email_sent` \| `confirmation_pending` \| `subscribed` \| `no_valid_email` \| `alerts_not_configured` \| `subscribe_failed`) |
 | `GET` | `/homes` | — | `[{"home_id","display_name","is_demo","data_label"}]` |
 | `GET` | `/homes/{home_id}` | — | home config |
 | `POST` | `/readings` | section 1b | `{"stored": 96}` |
@@ -288,6 +288,8 @@ Errors: `{"error": "human-readable text"}` with status 400/404/500.
 ---
 
 ## 8. SNS alert
+
+> **Per-home caregiver emails (added 20 Dec, optional field only):** `POST /homes` for a non-demo home subscribes its `caregiver_email` to the topic with filter policy `{"home_id": ["<home_id>"]}` (an existing subscription for the same email gets the home added to its list). SNS first sends a one-time "Confirm subscription" email; nothing is delivered until it is clicked. The deploy-time `CaregiverEmail` + `AlertHomeIds` subscription still covers the demo homes.
 
 - Topic: `thermopulse-alerts`. Subscription: caregiver email (they must click the confirmation email once).
 - Message attribute `home_id` (String); subscription filter policy `{"home_id": ["home_demo_real"]}`.

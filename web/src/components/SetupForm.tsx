@@ -4,7 +4,7 @@ import type { Heater, HeaterType, Home, Room, Sleeper } from "../types";
 
 interface Props {
   onClose: () => void;
-  onCreated: (homeId: string) => void;
+  onCreated: (homeId: string, alerts?: string, email?: string) => void;
 }
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
@@ -73,7 +73,7 @@ export default function SetupForm({ onClose, onCreated }: Props) {
     setBusy(true);
     try {
       const res = await createHome(home);
-      onCreated(res.home_id);
+      onCreated(res.home_id, res.alerts, home.caregiver_email);
     } catch (err) {
       setError((err as Error).message);
     } finally {

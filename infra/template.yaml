@@ -120,6 +120,10 @@ Resources:
         - DynamoDBCrudPolicy: {TableName: !Ref ResultsTable}
         - SNSPublishMessagePolicy: {TopicName: !GetAtt AlertTopic.TopicName}
         - Statement:
+            - Effect: Allow   # POST /homes subscribes the home's caregiver email (common/alerts.py)
+              Action: [sns:Subscribe, sns:ListSubscriptionsByTopic, sns:GetSubscriptionAttributes, sns:SetSubscriptionAttributes]
+              Resource: !Ref AlertTopic
+        - Statement:
             - Effect: Allow
               Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
               Resource:
