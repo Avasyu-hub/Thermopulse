@@ -22,7 +22,7 @@ The engine must be **deterministic** (same input → same output), never raise o
 | `TEMP_VALID_RANGE_C` | (-10, 50) | outside → `inconsistent_readings` |
 | `JUMP_C` / `JUMP_MAX_COUNT` | 2.0 / 3 | > 3 jumps of > 2 °C within ≤ 10 min → `inconsistent_readings` |
 | `OUTLIER_SIGMA` / `OUTLIER_MAX_FRACTION` | 3.0 / 0.05 | post-fit residual outliers |
-| `MIN_INDOOR_OUTDOOR_DIFF_C` | 2.0 | mean(T − T_out) below this → `model_unavailable` (k not learnable) |
+| `MIN_INDOOR_OUTDOOR_DIFF_C` | 2.0 | mean\|T − T_out\| below this → `model_unavailable` (k not learnable). Absolute value since engine 0.1.2: a room warmer than outdoor at night and cooler in the afternoon is just as informative. |
 | `TRAIN_FRACTION` | 0.70 | validation split (time order) |
 | `RMSE_MAX_C` | 1.0 | test RMSE above → `model_unavailable` |
 | `K_GRID` | 400 values, log-spaced 0.01 → 2.0 per hour | cooling-rate search |
@@ -74,7 +74,7 @@ For reading times (C5, fit, validate, the night bridge) the series is `outdoor_h
 4. Best `(k*, g*)` = argmin SSE.
 5. **Plausible k range:** for each k take its best g; keep all k with `SSE ≤ SSE_min · (1 + 3.84 / (n − p))` (p = number of fitted parameters). `k_range = [min, max]` of those.
    *Note:* the 400-point grid is too coarse for the raw rule, so `k_range` widens each passing grid point to the midpoint of its neighbours; the raw grid range is kept in `extra["k_range_grid"]`.
-6. Reject (→ `model_unavailable`, reason in `state_message`) if: `k*` is at either grid edge; or `mean(T − tout) < MIN_INDOOR_OUTDOOR_DIFF_C`.
+6. Reject (→ `model_unavailable`, reason in `state_message`) if: `k*` is at either grid edge; or `mean(|T − tout|) < MIN_INDOOR_OUTDOOR_DIFF_C` (absolute gap since 0.1.2).
 
 Open-loop (simulate the whole window from one start point) is deliberate: it tests whether `k` explains the full cooling curve, not just the next step.
 

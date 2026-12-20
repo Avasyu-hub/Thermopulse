@@ -146,7 +146,9 @@ def fit_arrays(temps, dt_h, tout, heater, cfg: dict | None = None) -> FitResult:
     hi_edge = 0.5 * (k_grid[i_hi] + k_grid[i_hi + 1]) if i_hi < k_grid.size - 1 else k_grid[-1]
     k_range = (float(lo_edge), float(hi_edge))
 
-    mean_diff = float(np.mean(y - tout))
+    # Mean SIZE of the indoor-outdoor gap: a room that is warmer than outdoor at night and cooler
+    # in the afternoon is just as informative about k, and a signed mean would let the two cancel.
+    mean_diff = float(np.mean(np.abs(y - tout)))
     result = FitResult(k=k_star, g=g_star, k_range=k_range, has_heater_term=has_heater_term,
                        sse=sse_min, n=n, mean_diff_c=mean_diff,
                        extra={"heater_share": share, "p": p, "k_range_grid": k_range_grid,
