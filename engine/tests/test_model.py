@@ -91,3 +91,33 @@ def test_fit_never_raises_on_bad_input():
     assert fit(None, None).reject_reason
     junk = [{"ts": "not a time", "temp_c": "x"}, {"temp_c": 3}, 42]
     assert fit(junk, [{"ts": "2026-12-18T20:00:00+05:30", "temp_c": 10}]).reject_reason
+
+
+def test_fit_learns_room_that_lags_outdoor_over_a_full_day():
+    # 30 h of readings: the room is warmer than outdoor at night and cooler in the afternoon.
+    # The signed mean(T - T_out) nearly cancels (~1 °C), but the gap is large in both directions,
+    # so k is learnable. Regression test for the RESULTS.md "learnability on mean |T - T_out|" note.
+    import math
+    from datetime import datetime, timedelta, timezone
+
+    ist = timezone(timedelta(hours=5, minutes=30))
+    start = datetime(2026, 12, 19, 6, 0, tzinfo=ist)
+
+    def tout(t):
+        h = t.hour + t.minute / 60
+        return 19 - 6 * math.cos((h - 3) / 24 * 2 * math.pi)  # 13 °C at 03:00, 25 °C at 15:00
+
+    k_true, temp = 0.22, 22.0
+    readings, outdoor = [], []
+    for i in range(30 * 6 + 1):  # every 10 min
+        t = start + timedelta(minutes=10 * i)
+        temp += -k_true * (temp - tout(t)) / 6
+        readings.append({"ts": t.isoformat(), "temp_c": round(temp, 2)})
+    for h in range(-1, 32):
+        t = start + timedelta(hours=h)
+        outdoor.append({"ts": t.isoformat(), "temp_c": round(tout(t), 2)})
+
+    res = fit(readings, outdoor)
+    assert res.reject_reason is None, res.reject_reason
+    assert res.mean_diff_c >= 2.0
+    assert abs(res.k - k_true) <= 0.03

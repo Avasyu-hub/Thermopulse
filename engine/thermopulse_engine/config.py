@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 
-ENGINE_VERSION = "0.1.1"
+ENGINE_VERSION = "0.1.2"
 
 MIN_READINGS = 24
 MIN_SPAN_H = 2.0
